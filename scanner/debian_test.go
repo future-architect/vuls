@@ -555,6 +555,26 @@ func TestParseAptCachePolicy(t *testing.T) {
 			},
 		},
 		{
+			// The candidate version is a prefix of a higher proposed version.
+			`language-pack-gnome-de:
+  Installed: 1:26.04+20260417
+  Candidate: 1:26.04+20260818
+  Version table:
+     1:26.04+20260818ubuntu0.1 100
+        100 http://archive.ubuntu.com/ubuntu resolute-proposed/main amd64 Packages
+     1:26.04+20260818 500
+        500 http://security.ubuntu.com/ubuntu resolute-updates/main amd64 Packages
+ *** 1:26.04+20260417 100
+        100 /var/lib/dpkg/status`,
+			"language-pack-gnome-de",
+			packCandidateVer{
+				Name:      "language-pack-gnome-de",
+				Installed: "1:26.04+20260417",
+				Candidate: "1:26.04+20260818",
+				Repo:      "resolute-updates/main",
+			},
+		},
+		{
 			// nvidia-container-toolkit
 			`nvidia-container-toolkit:
   Installed: 1.14.2-1
