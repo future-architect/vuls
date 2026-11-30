@@ -16,6 +16,7 @@ var (
 
 	PreConvertPkgs   = preConvertPkgs
 	PreConvertCPEs   = preConvertCPEs
+	Detect           = detect
 	PostConvert      = postConvert
 	PrunePkgCriteria = prunePkgCriteria
 	Enrich           = enrich

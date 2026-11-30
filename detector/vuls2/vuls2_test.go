@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +49,7 @@ import (
 	sourceTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/source"
 	"github.com/MaineK00n/vuls2/pkg/db/session"
 	dbTypes "github.com/MaineK00n/vuls2/pkg/db/session/types"
+	"github.com/MaineK00n/vuls2/pkg/detect/cpe"
 	detectTypes "github.com/MaineK00n/vuls2/pkg/detect/types"
 	scanTypes "github.com/MaineK00n/vuls2/pkg/scan/types"
 
@@ -15754,5 +15757,92 @@ func Test_renderWarningEntries(t *testing.T) {
 				t.Errorf("renderWarningEntries() (-expected +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+func Test_detect(t *testing.T) {
+	// CVE-2099-0002 and JVNDB-2099-000003 match nothing; CVE-2099-0003 matches
+	// nothing but its NVD product suppresses JVNDB-2099-000001's match.
+	c := session.Config{Type: "boltdb", Path: filepath.Join(t.TempDir(), "detect-cpe-test.db")}
+	if err := testutil.PopulateDB(c, "testdata/fixtures/detect-cpe"); err != nil {
+		t.Fatalf("PopulateDB() err: %v", err)
+	}
+	sesh, err := c.New()
+	if err != nil {
+		t.Fatalf("session.Config.New() err: %v", err)
+	}
+	if err := sesh.Storage().Open(); err != nil {
+		t.Fatalf("Storage().Open() err: %v", err)
+	}
+	defer sesh.Storage().Close()
+
+	scanned, fsToOriginalCPE, noJVNCPEs, err := vuls2.PreConvertCPEs(&models.ScanResult{}, []vuls2.CPE{{URI: "cpe:/o:linux:linux_kernel:5.10.1", UseJVN: true}})
+	if err != nil {
+		t.Fatalf("preConvertCPEs() err: %v", err)
+	}
+
+	got, _, err := vuls2.Detect(sesh, scanned)
+	if err != nil {
+		t.Fatalf("detect() err: %v", err)
+	}
+
+	gotRootIDs := make([]dataTypes.RootID, 0, len(got.Detected))
+	for _, v := range got.Detected {
+		gotRootIDs = append(gotRootIDs, v.ID)
+	}
+	slices.Sort(gotRootIDs)
+	if diff := gocmp.Diff([]dataTypes.RootID{"CVE-2099-0001", "CVE-2099-0003", "JVNDB-2099-000001", "JVNDB-2099-000002"}, gotRootIDs); diff != "" {
+		t.Errorf("detect() fetched roots mismatch (-want +got):\n%s", diff)
+	}
+
+	// Reference: the same fold, keeping and fetching every candidate root.
+	all, _, err := vuls2.FoldDetectionSeq(cpe.Detect(sesh.Storage(), scanned, 1), func(d detectTypes.VulnerabilityDataDetection) (vuls2.ProjectedDetection, bool, error) {
+		p, err := vuls2.ProjectCPEDetection(d)
+		return p, true, err
+	})
+	if err != nil {
+		t.Fatalf("foldDetectionSeq() err: %v", err)
+	}
+	var reference vuls2.DetectResult
+	for _, rootID := range slices.Sorted(maps.Keys(all)) {
+		d := all[rootID]
+		avs, err := sesh.GetVulnerabilityData(rootID, dbTypes.Filter{
+			Contents:    []dbTypes.FilterContentType{dbTypes.FilterContentTypeAdvisories, dbTypes.FilterContentTypeVulnerabilities},
+			RootIDs:     []dataTypes.RootID{rootID},
+			Ecosystems:  []ecosystemTypes.Ecosystem{d.Ecosystem},
+			DataSources: slices.Collect(maps.Keys(d.Contents)),
+		})
+		if err != nil {
+			t.Fatalf("GetVulnerabilityData() err: %v", err)
+		}
+		reference.Detected = append(reference.Detected, vuls2.VulnData{ID: rootID, Detections: []vuls2.ProjectedDetection{d}, Advisories: avs.Advisories, Vulnerabilities: avs.Vulnerabilities})
+	}
+
+	want, err := vuls2.PostConvert(scanned, reference, fsToOriginalCPE, noJVNCPEs)
+	if err != nil {
+		t.Fatalf("postConvert(reference) err: %v", err)
+	}
+	// Pin the reference so the comparison below cannot pass vacuously.
+	wantDetected := map[string]models.DetectionMethod{"CVE-2099-0001": models.NvdExactVersionMatchStr, "CVE-2099-0004": models.JvnVendorProductMatchStr}
+	gotDetected := make(map[string]models.DetectionMethod, len(want))
+	for cveID, vi := range want {
+		for _, c := range vi.Confidences {
+			gotDetected[cveID] = c.DetectionMethod
+		}
+	}
+	if diff := gocmp.Diff(wantDetected, gotDetected); diff != "" {
+		t.Errorf("postConvert(reference) detections mismatch (-want +got):\n%s", diff)
+	}
+
+	vim, err := vuls2.PostConvert(scanned, got, fsToOriginalCPE, noJVNCPEs)
+	if err != nil {
+		t.Fatalf("postConvert() err: %v", err)
+	}
+	diff, err := compareVulnInfos(vim, want)
+	if err != nil {
+		t.Fatalf("compareVulnInfos() err: %v", err)
+	}
+	if diff != "" {
+		t.Errorf("postConvert(detect()) mismatch against fetching every root (-got +want):\n%s", diff)
 	}
 }

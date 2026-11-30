@@ -1,0 +1,73 @@
+{
+	"id": "JVNDB-2099-000002",
+	"advisories": [
+		{
+			"content": {
+				"id": "JVNDB-2099-000002",
+				"title": "JVNDB-2099-000002 title",
+				"description": "JVNDB-2099-000002 description",
+				"references": [
+					{
+						"source": "jvndb.jvn.jp",
+						"url": "https://jvndb.jvn.jp/ja/contents/2099/JVNDB-2099-000002.html"
+					}
+				],
+				"published": "2099-01-01T00:00:00Z",
+				"modified": "2099-01-02T00:00:00Z"
+			},
+			"segments": [
+				{
+					"ecosystem": "cpe"
+				}
+			]
+		}
+	],
+	"vulnerabilities": [
+		{
+			"content": {
+				"id": "CVE-2099-0004",
+				"references": [
+					{
+						"source": "jvndb.jvn.jp",
+						"url": "https://nvd.nist.gov/vuln/detail/CVE-2099-0004"
+					}
+				]
+			},
+			"segments": [
+				{
+					"ecosystem": "cpe"
+				}
+			]
+		}
+	],
+	"detections": [
+		{
+			"ecosystem": "cpe",
+			"conditions": [
+				{
+					"criteria": {
+						"operator": "OR",
+						"criterions": [
+							{
+								"type": "cpe",
+								"cpe": {
+									"vulnerable": true,
+									"fix_status": {
+										"class": "unknown"
+									},
+									"cpe": "cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*"
+								}
+							}
+						]
+					}
+				}
+			]
+		}
+	],
+	"data_source": {
+		"id": "jvn-feed-rss",
+		"raws": [
+			"fixtures/2099/JVNDB-2099-000002.json"
+		]
+	}
+}

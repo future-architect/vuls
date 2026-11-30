@@ -555,7 +555,16 @@ func detect(sesh *session.Session, sr scanTypes.ScanResult) (detectResult, []war
 				if err != nil {
 					return projectedDetection{}, false, err
 				}
-				return projected, true, nil
+				// An unmatched rootID still feeds collectVerifiedProducts
+				// through its verified sources' defined products.
+				for _, conds := range projected.Contents {
+					for _, cond := range conds {
+						if len(cond.Criteria.Criterions) > 0 || len(cond.DefinedProducts) > 0 {
+							return projected, true, nil
+						}
+					}
+				}
+				return projected, false, nil
 			})
 			if err != nil {
 				return nil, nil, xerrors.Errorf("Failed to detect cpe. err: %w", err)
@@ -592,24 +601,68 @@ func detect(sesh *session.Session, sr scanTypes.ScanResult) (detectResult, []war
 	// ecosystems' or RootIDs' contents is EnrichVulnInfos' job, not
 	// detection's.
 	detected := make(map[dataTypes.RootID]vulnerabilityData, len(detections))
-	for rootID, d := range detections {
+	fetch := func(rootID dataTypes.RootID, d projectedDetection, contents []dbTypes.FilterContentType) error {
 		avs, err := sesh.GetVulnerabilityData(rootID, dbTypes.Filter{
-			Contents: []dbTypes.FilterContentType{
-				dbTypes.FilterContentTypeAdvisories,
-				dbTypes.FilterContentTypeVulnerabilities,
-			},
+			Contents:    contents,
 			RootIDs:     []dataTypes.RootID{rootID},
 			Ecosystems:  []ecosystemTypes.Ecosystem{d.Ecosystem},
 			DataSources: slices.Collect(maps.Keys(d.Contents)),
 		})
 		if err != nil {
-			return detectResult{}, nil, xerrors.Errorf("Failed to get vulnerability data. RootID: %s, err: %w", rootID, err)
+			return xerrors.Errorf("Failed to get vulnerability data. RootID: %s, err: %w", rootID, err)
 		}
 		detected[rootID] = vulnerabilityData{
 			ID:              rootID,
 			Detections:      []projectedDetection{d},
 			Advisories:      avs.Advisories,
 			Vulnerabilities: avs.Vulnerabilities,
+		}
+		return nil
+	}
+
+	var unmatched []dataTypes.RootID
+	for rootID, d := range detections {
+		matched := d.Ecosystem != ecosystemTypes.EcosystemTypeCPE
+		for _, conds := range d.Contents {
+			for _, cond := range conds {
+				matched = matched || len(cond.Criteria.Criterions) > 0
+			}
+		}
+		if !matched {
+			unmatched = append(unmatched, rootID)
+			continue
+		}
+		if err := fetch(rootID, d, []dbTypes.FilterContentType{dbTypes.FilterContentTypeAdvisories, dbTypes.FilterContentTypeVulnerabilities}); err != nil {
+			return detectResult{}, nil, err
+		}
+	}
+
+	// An unmatched rootID matters only for a CVE a VulnCheck / JVN root also
+	// carries; its root's vulnerability IDs are a superset of its cveIDsOf.
+	suppressibleCVEIDs := make(map[vulnerabilityContentTypes.VulnerabilityID]struct{})
+	for _, v := range detected {
+		if !hasSuppressedCPESource(v) {
+			continue
+		}
+		for _, id := range cveIDsOf(v) {
+			suppressibleCVEIDs[vulnerabilityContentTypes.VulnerabilityID(id)] = struct{}{}
+		}
+	}
+	if len(suppressibleCVEIDs) > 0 {
+		for _, rootID := range unmatched {
+			r, err := sesh.Storage().GetRoot(rootID)
+			if err != nil {
+				return detectResult{}, nil, xerrors.Errorf("Failed to get root. RootID: %s, err: %w", rootID, err)
+			}
+			if !slices.ContainsFunc(r.Vulnerabilities, func(v dbTypes.VulnerabilityDataVulnerability) bool {
+				_, ok := suppressibleCVEIDs[v.ID]
+				return ok
+			}) {
+				continue
+			}
+			if err := fetch(rootID, detections[rootID], []dbTypes.FilterContentType{dbTypes.FilterContentTypeVulnerabilities}); err != nil {
+				return detectResult{}, nil, err
+			}
 		}
 	}
 
@@ -1207,9 +1260,11 @@ func hasSuppressedCPESource(v vulnerabilityData) bool {
 // each such root unconditionally, so a verified source's defined products are
 // already present as the conditions' DefinedProducts (harvested from the
 // full trees by projectCPECriteria). A verified root absent from the
-// result can only define products that were not scanned (else the index would
-// have surfaced it), and suppress() only ever looks up scanned products, so the
-// result is identical to a by-CVE-ID fetch for suppression purposes.
+// result either defines only products that were not scanned (else the index
+// would have surfaced it), and suppress() only ever looks up scanned products,
+// or matched nothing and lists none of the suppressed roots' CVE IDs (detect
+// skips fetching those), so the result is identical to a by-CVE-ID fetch for
+// suppression purposes.
 func collectVerifiedProducts(detected detectResult) map[dataTypes.RootID]map[string]map[string]struct{} {
 	// Pass 1: union the verified sources' defined products per CVE across every
 	// detected root.
