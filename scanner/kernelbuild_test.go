@@ -33,6 +33,8 @@ CONFIG_NET=y
 CONFIG_ATH12K=m
 # CONFIG_F2FS_FS is not set
 CONFIG_HZ=250
+CONFIG_CMDLINE="console=ttyS0 init=\"/sbin/my init\" path=C:\\x"
+CONFIG_EMPTY=""
 # General setup
 `
 	want := map[string]string{
@@ -41,6 +43,8 @@ CONFIG_HZ=250
 		"CONFIG_ATH12K":          "m",
 		"CONFIG_F2FS_FS":         "n",
 		"CONFIG_HZ":              "250",
+		"CONFIG_CMDLINE":         `console=ttyS0 init="/sbin/my init" path=C:\x`,
+		"CONFIG_EMPTY":           "",
 	}
 	if got := parseKernelConfig(in); !reflect.DeepEqual(got, want) {
 		t.Errorf("parseKernelConfig() = %v, want %v", got, want)
