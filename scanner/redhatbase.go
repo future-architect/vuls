@@ -475,6 +475,7 @@ func (o *redhatBase) scanInstalledPackages() (models.Packages, models.SrcPackage
 		Release: release,
 		Version: version,
 	}
+	o.scanKernelBuild(&o.Kernel)
 
 	var r execResult
 	switch o.getDistro().Family {
@@ -559,10 +560,10 @@ func (o *redhatBase) parseInstalledPackages(stdout string) (models.Packages, mod
 				latestKernelReleases[binpkg.Name] = kernelRelease
 				kernelNames[binpkg.Name] = struct{}{}
 			} else if !running {
-				o.log.Debugf("Not a running kernel. pack: %#v, kernel: %#v", binpkg, o.Kernel)
+				o.log.Debugf("Not a running kernel. pack: %#v, kernel: %s", binpkg, o.Kernel.Release)
 				continue
 			} else {
-				o.log.Debugf("Found a running kernel. pack: %#v, kernel: %#v", binpkg, o.Kernel)
+				o.log.Debugf("Found a running kernel. pack: %#v, kernel: %s", binpkg, o.Kernel.Release)
 			}
 		}
 		bins[binpkg.Name] = *binpkg

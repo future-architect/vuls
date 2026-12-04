@@ -2,7 +2,9 @@ package reporter
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -626,5 +628,32 @@ func TestMinusDiff(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestLoadScanResultsSkipsReportOutputs(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"web.json":           `{"serverName":"web"}`,
+		"web_diff.json":      `{"serverName":"web"}`,
+		"web_cyclonedx.json": `{"bomFormat":"CycloneDX","components":[]}`,
+		"web_spdx.json":      `{"spdxVersion":"SPDX-2.3","packages":[]}`,
+		"db_spdx.json":       `{"serverName":"db_spdx"}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := LoadScanResults(dir)
+	if err != nil {
+		t.Fatalf("LoadScanResults() error = %v", err)
+	}
+	got := make([]string, 0, len(results))
+	for _, r := range results {
+		got = append(got, r.ServerName)
+	}
+	slices.Sort(got)
+	if want := []string{"db_spdx", "web"}; !slices.Equal(got, want) {
+		t.Errorf("LoadScanResults() = %v, want %v", got, want)
 	}
 }
