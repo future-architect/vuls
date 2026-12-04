@@ -60,8 +60,8 @@ func (*VexApplyCmd) Usage() string {
 
 	Only the results JSON is rewritten: run "vuls report" again for the
 	reports and notifications. That run keeps the CVEs removed here, unless
-	it is given -refresh-cve or a result has no CVE left, in which case it
-	detects again.
+	it is given -refresh-cve or none of the CVEs left in a result has CVE
+	content (as when none is left), in which case it detects again.
 `
 }
 
