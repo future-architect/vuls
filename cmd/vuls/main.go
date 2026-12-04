@@ -23,6 +23,7 @@ func main() {
 	subcommands.Register(&commands.ReportCmd{}, "report")
 	subcommands.Register(&commands.ConfigtestCmd{}, "configtest")
 	subcommands.Register(&commands.ServerCmd{}, "server")
+	subcommands.Register(&commands.VexApplyCmd{}, "vex")
 
 	var v = flag.Bool("v", false, "Show version")
 

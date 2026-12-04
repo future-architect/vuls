@@ -475,6 +475,7 @@ func (o *redhatBase) scanInstalledPackages() (models.Packages, models.SrcPackage
 		Release: release,
 		Version: version,
 	}
+	o.scanKernelBuild(&o.Kernel)
 
 	var r execResult
 	switch o.getDistro().Family {
