@@ -39,7 +39,8 @@ func statement(cve, status string, ts *time.Time, server string, purls ...string
 
 func newResult() models.ScanResult {
 	pkg := func(name string) models.Package {
-		return models.Package{Name: name, Version: "6.8.0-45.45", Arch: "amd64"}
+		// The Debian scanner records no arch.
+		return models.Package{Name: name, Version: "6.8.0-45.45"}
 	}
 	return models.ScanResult{
 		ServerName:    "web",
@@ -164,6 +165,8 @@ func TestNamesPackageRPM(t *testing.T) {
 		"pkg:rpm/redhat/kernel-core@5.14.0-570.el9?arch=aarch64":           false,
 		"pkg:rpm/rocky/kernel-core@5.14.0-570.el9":                         false,
 		"pkg:deb/redhat/kernel-core@5.14.0-570.el9":                        false,
+		"pkg:rpm/redhat/kernel-core@5.14.0-570.el9?epoch=0":                true,
+		"pkg:rpm/redhat/kernel-core@5.14.0-570.el9?epoch=1":                false,
 	} {
 		if got := namesPackage(Product{ID: purl}, "web", constant.RedHat, "9.5", pkg); got != want {
 			t.Errorf("namesPackage(%q) = %v, want %v", purl, got, want)
@@ -179,5 +182,59 @@ func TestNamesPackageMixedCase(t *testing.T) {
 	rpm := models.Package{Name: "Kernel-core", Version: "5.14.0", Release: "570.el9"}
 	if namesPackage(Product{ID: "pkg:rpm/redhat/kernel-core@5.14.0-570.el9"}, "web", constant.RedHat, "9.5", rpm) {
 		t.Error("an rpm name matches in another case")
+	}
+}
+
+func TestNamesPackageEpoch(t *testing.T) {
+	pkg := models.Package{Name: "e2fsprogs", Version: "1:1.46.5", Release: "5.el9", Arch: "x86_64"}
+	for purl, want := range map[string]bool{
+		"pkg:rpm/redhat/e2fsprogs@1:1.46.5-5.el9":         true,
+		"pkg:rpm/redhat/e2fsprogs@1.46.5-5.el9?epoch=1":   true,
+		"pkg:rpm/redhat/e2fsprogs@1.46.5-5.el9?epoch=2":   false,
+		"pkg:rpm/redhat/e2fsprogs@1.46.5-5.el9":           false,
+		"pkg:rpm/redhat/e2fsprogs@1:1.46.5-5.el9?epoch=1": false,
+	} {
+		if got := namesPackage(Product{ID: purl}, "web", constant.RedHat, "9.5", pkg); got != want {
+			t.Errorf("namesPackage(%q) = %v, want %v", purl, got, want)
+		}
+	}
+}
+
+func TestNamesPackagePurlIdentifier(t *testing.T) {
+	pkg := models.Package{Name: "kernel-core", Version: "5.14.0", Release: "570.el9", Arch: "x86_64"}
+	prod := Product{ID: "https://example.com/products/kernel-core", Identifiers: map[string]string{"purl": "pkg:rpm/redhat/kernel-core@5.14.0-570.el9"}}
+	if !namesPackage(prod, "web", constant.RedHat, "9.5", pkg) {
+		t.Error("a purl identifier does not match")
+	}
+}
+
+func TestApplyKept(t *testing.T) {
+	r := newResult()
+	v := r.ScannedCves["CVE-2025-0003"]
+	v.LibraryFixedIns = models.LibraryFixedIns{{Key: "gomod", Name: "example.com/foo", Path: "go.sum"}}
+	r.ScannedCves["CVE-2025-0003"] = v
+	removed, kept := Apply(&r, []Document{{Statements: []Statement{
+		statement("CVE-2025-0001", "affected", nil, "", image, modules),
+		statement("CVE-2025-0002", StatusNotAffected, nil, "", image),
+		statement("CVE-2025-0003", StatusNotAffected, nil, "", image),
+	}}})
+	if len(removed) != 0 {
+		t.Errorf("removed = %v, want none", removed)
+	}
+	want := []Kept{
+		{CveID: "CVE-2025-0001", Reason: "the latest statement naming linux-image-6.8.0-45-generic is affected"},
+		{CveID: "CVE-2025-0002", Reason: "no statement names linux-libc-dev"},
+		{CveID: "CVE-2025-0003", Reason: "also detected outside OS packages"},
+	}
+	if !slices.Equal(kept, want) {
+		t.Errorf("kept = %v, want %v", kept, want)
+	}
+}
+
+func TestApplyKeptIgnoresOtherHosts(t *testing.T) {
+	r := newResult()
+	removed, kept := Apply(&r, []Document{{Statements: []Statement{statement("CVE-2025-0003", StatusNotAffected, nil, "db", image)}}})
+	if len(removed) != 0 || len(kept) != 0 {
+		t.Errorf("removed = %v, kept = %v, want neither", removed, kept)
 	}
 }
