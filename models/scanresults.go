@@ -85,6 +85,17 @@ type Kernel struct {
 	Release        string `json:"release"`
 	Version        string `json:"version"`
 	RebootRequired bool   `json:"rebootRequired"`
+
+	// Arch is the machine hardware name (uname -m).
+	Arch string `json:"arch,omitempty"`
+	// Modules are the names of the loaded kernel modules (/proc/modules).
+	Modules []string `json:"modules,omitempty"`
+	// BuiltinModules are the entries of /lib/modules/<release>/modules.builtin,
+	// such as kernel/fs/ext4/ext4.ko: the modules built into the kernel.
+	BuiltinModules []string `json:"builtinModules,omitempty"`
+	// Config is the configuration the kernel was built with: CONFIG_FOO -> "y",
+	// "m" or its value, and "n" for "# CONFIG_FOO is not set".
+	Config map[string]string `json:"config,omitempty"`
 }
 
 // WindowsKB has applied and unapplied KBs

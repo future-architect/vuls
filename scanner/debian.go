@@ -289,6 +289,7 @@ func (o *debian) scanPackages() error {
 		Release:        release,
 		RebootRequired: rebootRequired,
 	}
+	o.scanKernelBuild(&o.Kernel)
 
 	installed, updatable, srcPacks, err := o.scanInstalledPackages()
 	if err != nil {
