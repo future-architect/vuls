@@ -88,7 +88,7 @@ func parseModulesBuiltin(stdout string) []string {
 }
 
 // parseKernelConfig reads a kernel .config: CONFIG_FOO=y as "y", a quoted
-// value without its quotes, and "# CONFIG_FOO is not set" as "n".
+// value unquoted, and "# CONFIG_FOO is not set" as "n".
 func parseKernelConfig(stdout string) map[string]string {
 	config := make(map[string]string)
 	s := bufio.NewScanner(strings.NewReader(stdout))
@@ -105,7 +105,29 @@ func parseKernelConfig(stdout string) map[string]string {
 		if !ok || !strings.HasPrefix(sym, "CONFIG_") {
 			continue
 		}
-		config[sym] = strings.Trim(value, `"`)
+		config[sym] = unquoteKconfig(value)
 	}
 	return config
+}
+
+// unquoteKconfig returns a string value of a .config without its quotes and
+// with the \" and \\ Kconfig escapes inside them undone. Anything else is
+// returned as it is.
+func unquoteKconfig(value string) string {
+	inner, ok := strings.CutPrefix(value, `"`)
+	if !ok {
+		return value
+	}
+	inner, ok = strings.CutSuffix(inner, `"`)
+	if !ok {
+		return value
+	}
+	var b strings.Builder
+	for i := 0; i < len(inner); i++ {
+		if inner[i] == '\\' && i+1 < len(inner) && (inner[i+1] == '"' || inner[i+1] == '\\') {
+			i++
+		}
+		b.WriteByte(inner[i])
+	}
+	return b.String()
 }
