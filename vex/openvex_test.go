@@ -247,3 +247,16 @@ func TestApplyKeptUnnamed(t *testing.T) {
 		t.Errorf("kept = %v, want %v", kept, want)
 	}
 }
+
+func TestNamesPackageZeroEpoch(t *testing.T) {
+	pkg := models.Package{Name: "foo", Version: "0:1.2-3"}
+	for purl, want := range map[string]bool{
+		"pkg:deb/debian/foo@1.2-3?epoch=0": true,
+		"pkg:deb/debian/foo@0:1.2-3":       true,
+		"pkg:deb/debian/foo@1.2-3":         false,
+	} {
+		if got := namesPackage(Product{ID: purl}, "web", constant.Debian, "13", pkg); got != want {
+			t.Errorf("namesPackage(%q) = %v, want %v", purl, got, want)
+		}
+	}
+}

@@ -51,7 +51,9 @@ func LoadScanResults(jsonDir string) (results models.ScanResults, err error) {
 		return nil, xerrors.Errorf("Failed to read %s: %w", jsonDir, err)
 	}
 	for _, f := range files {
-		if filepath.Ext(f.Name()) != ".json" || strings.HasSuffix(f.Name(), "_diff.json") {
+		// The diff and the SBOMs "vuls report" writes beside the results are not
+		// scan results.
+		if filepath.Ext(f.Name()) != ".json" || strings.HasSuffix(f.Name(), "_diff.json") || strings.HasSuffix(f.Name(), "_cyclonedx.json") || strings.HasSuffix(f.Name(), "_spdx.json") {
 			continue
 		}
 

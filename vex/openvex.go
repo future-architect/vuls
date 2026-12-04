@@ -306,7 +306,9 @@ func namesPackage(prod Product, server, family, release string, pkg models.Packa
 		if strings.Contains(purlVersion, ":") {
 			return false
 		}
-		if e != "0" {
+		// vuls leaves out an epoch of 0, except where the package manager
+		// gives it (0:1.2-3 on Debian).
+		if e != "0" || strings.HasPrefix(version, "0:") {
 			purlVersion = fmt.Sprintf("%s:%s", e, purlVersion)
 		}
 	}

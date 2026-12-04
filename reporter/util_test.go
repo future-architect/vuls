@@ -2,6 +2,7 @@ package reporter
 
 import (
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -626,5 +627,26 @@ func TestMinusDiff(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestLoadScanResultsSkipsReportOutputs(t *testing.T) {
+	dir := t.TempDir()
+	for name, content := range map[string]string{
+		"web.json":           `{"serverName":"web"}`,
+		"web_diff.json":      `{"serverName":"web"}`,
+		"web_cyclonedx.json": `{"components":[]}`,
+		"web_spdx.json":      `{"packages":[]}`,
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := LoadScanResults(dir)
+	if err != nil {
+		t.Fatalf("LoadScanResults() error = %v", err)
+	}
+	if len(results) != 1 || results[0].ServerName != "web" {
+		t.Errorf("LoadScanResults() = %v, want web only", results)
 	}
 }
