@@ -55,8 +55,13 @@ func (*VexApplyCmd) Usage() string {
 	results. A CVE is removed when, for every package it was detected in,
 	the latest statement naming the package by its purl
 	(pkg:<deb|rpm|apk>/<family>/<name>@<version>, as vuls's SBOM gives it)
-	is not_affected. A later "vuls report" keeps the CVEs removed here,
-	unless it is given -refresh-cve.
+	is not_affected. A CVE also detected outside OS packages is kept.
+	-debug shows why each CVE a statement is about was removed or kept.
+
+	Only the results JSON is rewritten: run "vuls report" again for the
+	reports and notifications. That run keeps the CVEs removed here, unless
+	it is given -refresh-cve or a result has no CVE left, in which case it
+	detects again.
 `
 }
 
@@ -106,13 +111,16 @@ func (p *VexApplyCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subc
 	}
 
 	for _, r := range results {
-		removed := vex.Apply(&r, docs)
+		removed, kept := vex.Apply(&r, docs)
 		for _, rm := range removed {
 			for name, st := range rm.Statements {
 				logging.Log.Debugf("%s: %s removed: %s is %s (%s): %s", r.FormatServerName(), rm.CveID, name, st.Status, st.Justification, st.ImpactStatement)
 			}
 		}
-		logging.Log.Infof("%s: %d CVEs filtered by OpenVEX", r.FormatServerName(), len(removed))
+		for _, k := range kept {
+			logging.Log.Debugf("%s: %s kept: %s", r.FormatServerName(), k.CveID, k.Reason)
+		}
+		logging.Log.Infof("%s: %d CVEs filtered by OpenVEX, %d CVEs kept although statements name some of their packages", r.FormatServerName(), len(removed), len(kept))
 		if len(removed) == 0 {
 			continue
 		}

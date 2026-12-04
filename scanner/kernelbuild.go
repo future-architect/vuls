@@ -16,7 +16,12 @@ var kernelReleaseRegexp = regexp.MustCompile(`^[A-Za-z0-9._+~-]+$`)
 // modules built in and the configuration the kernel was built with. These let
 // a kernel CVE be told apart from code the host does not run. A piece that
 // cannot be read is logged and left empty; none of it is needed to scan.
+// Containers run the host's kernel, which the host's own scan records.
 func (l *base) scanKernelBuild(kernel *models.Kernel) {
+	if l.getServerInfo().IsContainer() {
+		return
+	}
+
 	if r := l.exec("uname -m", noSudo); r.isSuccess() {
 		kernel.Arch = strings.TrimSpace(r.Stdout)
 	} else {
@@ -40,15 +45,20 @@ func (l *base) scanKernelBuild(kernel *models.Kernel) {
 		l.log.Warnf("Failed to get the built-in kernel modules: %s", r)
 	}
 
-	// /proc/config.gz is there when the kernel has CONFIG_IKCONFIG_PROC, as
-	// kernels without /boot/config-<release> (WSL, some containers) often do.
-	if r := l.exec(fmt.Sprintf("cat /boot/config-%s", kernel.Release), noSudo); r.isSuccess() {
-		kernel.Config = parseKernelConfig(r.Stdout)
-	} else if r := l.exec("zcat /proc/config.gz", noSudo); r.isSuccess() {
-		kernel.Config = parseKernelConfig(r.Stdout)
-	} else {
-		l.log.Warnf("Failed to get the kernel configuration: %s", r)
+	// Fedora and ostree-based systems may have the configuration only beside
+	// the modules. /proc/config.gz is there when the kernel has
+	// CONFIG_IKCONFIG_PROC, as kernels without either file (WSL) often do.
+	for _, c := range []string{
+		fmt.Sprintf("cat /boot/config-%s", kernel.Release),
+		fmt.Sprintf("cat /lib/modules/%s/config", kernel.Release),
+		"zcat /proc/config.gz",
+	} {
+		if r := l.exec(c, noSudo); r.isSuccess() {
+			kernel.Config = parseKernelConfig(r.Stdout)
+			return
+		}
 	}
+	l.log.Warnf("Failed to get the kernel configuration from /boot/config-%s, /lib/modules/%s/config or /proc/config.gz", kernel.Release, kernel.Release)
 }
 
 // parseProcModules returns the module names of /proc/modules, the first field
