@@ -238,3 +238,12 @@ func TestApplyKeptIgnoresOtherHosts(t *testing.T) {
 		t.Errorf("removed = %v, kept = %v, want neither", removed, kept)
 	}
 }
+
+func TestApplyKeptUnnamed(t *testing.T) {
+	r := newResult()
+	_, kept := Apply(&r, []Document{{Statements: []Statement{statement("CVE-2025-0003", StatusNotAffected, nil, "web", "pkg:deb/ubuntu/linux-image-6.8.0-45-generic@6.8.0-45.45?distro=ubuntu-24.04")}}})
+	want := []Kept{{CveID: "CVE-2025-0003", Reason: "no statement names a package it was detected in (a product: pkg:deb/ubuntu/linux-image-6.8.0-45-generic@6.8.0-45.45?distro=ubuntu-24.04)"}}
+	if !slices.Equal(kept, want) {
+		t.Errorf("kept = %v, want %v", kept, want)
+	}
+}

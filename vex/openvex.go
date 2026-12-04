@@ -75,8 +75,9 @@ type Removed struct {
 	Statements map[string]Statement // package name -> statement
 }
 
-// Kept is a CVE that Apply left in a scan result although a statement names
-// one of the packages it was detected in, with why.
+// Kept is a CVE that Apply left in a scan result although statements about
+// it are for this server (they name one of its packages, or have no or this
+// server's vuls:server identifier), with why.
 type Kept struct {
 	CveID  string
 	Reason string
@@ -84,7 +85,7 @@ type Kept struct {
 
 // Apply removes from r.ScannedCves each CVE that the documents rule out for
 // every package it was detected in, and returns the CVEs removed and the CVEs
-// kept although a statement names one of their packages.
+// kept although statements about them are for this server.
 //
 // A CVE also detected outside OS packages (a library, a CPE, WordPress, a
 // GitHub security alert, a Windows KB) is kept: the statements name OS
@@ -132,6 +133,9 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 			return namesPackage(prod, server, r.Family, r.Release, pkg)
 		}
 		if !namesAny(v, ss, names, r.Packages) {
+			if p, ok := productFor(ss, server); ok {
+				kept = append(kept, Kept{CveID: id, Reason: fmt.Sprintf("no statement names a package it was detected in (a product: %s)", p.ID)})
+			}
 			continue
 		}
 		rm, reason := ruleOut(id, v, ss, names, r.Packages)
@@ -155,6 +159,19 @@ func namesAny(v models.VulnInfo, ss []datedStatement, names func(Product, models
 			return slices.ContainsFunc(s.Products, func(prod Product) bool { return names(prod, pkg) })
 		})
 	})
+}
+
+// productFor returns a product of ss that is for server: one without a
+// vuls:server identifier, or with server's.
+func productFor(ss []datedStatement, server string) (Product, bool) {
+	for _, s := range ss {
+		for _, prod := range s.Products {
+			if sv, ok := prod.Identifiers[ServerIdentifier]; !ok || sv == server {
+				return prod, true
+			}
+		}
+	}
+	return Product{}, false
 }
 
 // ruleOut returns the statements that rule v out for every package it was

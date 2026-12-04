@@ -120,7 +120,7 @@ func (p *VexApplyCmd) Execute(_ context.Context, f *flag.FlagSet, _ ...any) subc
 		for _, k := range kept {
 			logging.Log.Debugf("%s: %s kept: %s", r.FormatServerName(), k.CveID, k.Reason)
 		}
-		logging.Log.Infof("%s: %d CVEs filtered by OpenVEX, %d CVEs kept although statements name some of their packages", r.FormatServerName(), len(removed), len(kept))
+		logging.Log.Infof("%s: %d CVEs filtered by OpenVEX, %d CVEs kept that statements for this server are about", r.FormatServerName(), len(removed), len(kept))
 		if len(removed) == 0 {
 			continue
 		}

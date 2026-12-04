@@ -48,17 +48,18 @@ func (l *base) scanKernelBuild(kernel *models.Kernel) {
 	// Fedora and ostree-based systems may have the configuration only beside
 	// the modules. /proc/config.gz is there when the kernel has
 	// CONFIG_IKCONFIG_PROC, as kernels without either file (WSL) often do.
+	var r execResult
 	for _, c := range []string{
 		fmt.Sprintf("cat /boot/config-%s", kernel.Release),
 		fmt.Sprintf("cat /lib/modules/%s/config", kernel.Release),
 		"zcat /proc/config.gz",
 	} {
-		if r := l.exec(c, noSudo); r.isSuccess() {
+		if r = l.exec(c, noSudo); r.isSuccess() {
 			kernel.Config = parseKernelConfig(r.Stdout)
 			return
 		}
 	}
-	l.log.Warnf("Failed to get the kernel configuration from /boot/config-%s, /lib/modules/%s/config or /proc/config.gz", kernel.Release, kernel.Release)
+	l.log.Warnf("Failed to get the kernel configuration from /boot/config-%s, /lib/modules/%s/config or /proc/config.gz. The last one: %s", kernel.Release, kernel.Release, r)
 }
 
 // parseProcModules returns the module names of /proc/modules, the first field
