@@ -1152,7 +1152,7 @@ func (o *debian) parseAptCachePolicy(stdout, name string) (packCandidateVer, err
 		default:
 			// nop
 		}
-		if ver.Candidate != "" && strings.Contains(line, ver.Candidate) {
+		if ver.Candidate != "" && (fields[0] == ver.Candidate || (fields[0] == "***" && fields[1] == ver.Candidate)) {
 			isRepoline = true
 			goto nextline
 		}
