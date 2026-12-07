@@ -179,6 +179,8 @@ Vuls has some options to detect the vulnerabilities
 For more information such as Installation, Tutorial, Usage, visit [vuls.io](https://vuls.io/)  
 [日本語翻訳ドキュメント](https://vuls.io/ja/)
 
+For AI-assisted CVE triage alongside Vuls scan reports, [CISA KEV and NVD CVE Vulnerability MCP](https://mcpstamp.com/free-servers/cisa-kev-nvd-cve-vulnerability-mcp/) provides free zero-key NVD and CISA KEV lookups.
+
 ----
 
 ## Authors
