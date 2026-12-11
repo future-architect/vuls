@@ -73,6 +73,9 @@ func (v VulnInfos) FilterUnfixed(ignoreUnfixed bool) (_ VulnInfos, nFiltered int
 		if len(v.CpeURIs) != 0 {
 			return true
 		}
+		if slices.ContainsFunc(v.WpPackageFixStats, func(p WpPackageFixStatus) bool { return p.FixedIn != "" }) {
+			return true
+		}
 		NotFixedAll := true
 		for _, p := range v.AffectedPackages {
 			NotFixedAll = NotFixedAll && p.NotFixedYet

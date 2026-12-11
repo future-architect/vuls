@@ -1759,6 +1759,24 @@ func TestVulnInfos_FilterUnfixed(t *testing.T) {
 	type args struct {
 		ignoreUnfixed bool
 	}
+	wpFixed := VulnInfo{
+		CveID:             "CVE-2021-44223",
+		WpPackageFixStats: WpPackageFixStats{{Name: "core", FixedIn: "5.8"}},
+	}
+	wpUnfixed := VulnInfo{
+		CveID:             "CVE-2021-0001",
+		WpPackageFixStats: WpPackageFixStats{{Name: "plugin"}},
+	}
+	mixedWPFixed := VulnInfo{
+		CveID:             "CVE-2021-0002",
+		WpPackageFixStats: WpPackageFixStats{{Name: "plugin"}, {Name: "core", FixedIn: "5.8"}},
+		AffectedPackages:  PackageFixStatuses{{Name: "package", NotFixedYet: true}},
+	}
+	mixedOSFixed := VulnInfo{
+		CveID:             "CVE-2021-0003",
+		WpPackageFixStats: WpPackageFixStats{{Name: "plugin"}},
+		AffectedPackages:  PackageFixStatuses{{Name: "package"}},
+	}
 	tests := []struct {
 		name  string
 		v     VulnInfos
@@ -1826,6 +1844,28 @@ func TestVulnInfos_FilterUnfixed(t *testing.T) {
 						},
 					},
 				},
+			},
+		},
+		{
+			name: "WordPress",
+			args: args{ignoreUnfixed: true},
+			v: VulnInfos{
+				wpFixed.CveID:   wpFixed,
+				wpUnfixed.CveID: wpUnfixed,
+			},
+			want:  VulnInfos{wpFixed.CveID: wpFixed},
+			nwant: 1,
+		},
+		{
+			name: "WordPress and OS packages",
+			args: args{ignoreUnfixed: true},
+			v: VulnInfos{
+				mixedWPFixed.CveID: mixedWPFixed,
+				mixedOSFixed.CveID: mixedOSFixed,
+			},
+			want: VulnInfos{
+				mixedWPFixed.CveID: mixedWPFixed,
+				mixedOSFixed.CveID: mixedOSFixed,
 			},
 		},
 	}
