@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/mail"
+	"slices"
 	"strings"
 	"time"
 
@@ -99,7 +100,7 @@ type emailSender struct {
 	conf config.SMTPConf
 }
 
-func (e *emailSender) sendMail(smtpServerAddr, message string) (err error) {
+func (e *emailSender) sendMail(smtpServerAddr string, recipients []string, message string) (err error) {
 	var auth sasl.Client
 	emailConf := e.conf
 	tlsConfig := &tls.Config{
@@ -165,8 +166,8 @@ func (e *emailSender) sendMail(smtpServerAddr, message string) (err error) {
 	if err = c.Mail(emailConf.From, nil); err != nil {
 		return xerrors.Errorf("Failed to send Mail command: %w", err)
 	}
-	for _, to := range emailConf.To {
-		if err = c.Rcpt(to, nil); err != nil {
+	for _, recipient := range recipients {
+		if err = c.Rcpt(recipient, nil); err != nil {
 			return xerrors.Errorf("Failed to send Rcpt command: %w", err)
 		}
 	}
@@ -194,7 +195,7 @@ func (e *emailSender) Send(subject, body string) (err error) {
 	emailConf := e.conf
 	to := strings.Join(emailConf.To[:], ", ")
 	cc := strings.Join(emailConf.Cc[:], ", ")
-	mailAddresses := append(emailConf.To, emailConf.Cc...)
+	mailAddresses := slices.Concat(emailConf.To, emailConf.Cc)
 	if _, err := mail.ParseAddressList(strings.Join(mailAddresses[:], ", ")); err != nil {
 		return xerrors.Errorf("Failed to parse email addresses: %w", err)
 	}
@@ -211,7 +212,7 @@ func (e *emailSender) Send(subject, body string) (err error) {
 	for k, v := range headers {
 		fmt.Fprintf(&header, "%s: %s\r\n", k, v)
 	}
-	if err := e.sendMail(net.JoinHostPort(emailConf.SMTPAddr, emailConf.SMTPPort), fmt.Sprintf("%s\r\n%s", header.String(), body)); err != nil {
+	if err := e.sendMail(net.JoinHostPort(emailConf.SMTPAddr, emailConf.SMTPPort), mailAddresses, fmt.Sprintf("%s\r\n%s", header.String(), body)); err != nil {
 		return xerrors.Errorf("Failed to send emails: %w", err)
 	}
 	return nil
