@@ -18,6 +18,7 @@ import (
 	criteriaTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/condition/criteria"
 	criterionTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/condition/criteria/criterion"
 	ccTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/condition/criteria/criterion/cpecriterion"
+	ccRangeTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/condition/criteria/criterion/cpecriterion/range"
 	warningTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/condition/criteria/warning"
 	segmentTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/segment"
 	ecosystemTypes "github.com/MaineK00n/vuls-data-update/pkg/extract/types/data/detection/segment/ecosystem"
@@ -404,6 +405,14 @@ func projectCPECriteria(ca criteriaTypes.FilteredCriteria, collectDefined bool) 
 		}
 		for _, cn := range c.Criterions {
 			if cn.Criterion.Type != criterionTypes.CriterionTypeCPE || cn.Criterion.CPE == nil {
+				continue
+			}
+			// An unconverted criterion records a product the source lists but
+			// whose versions or fix it could not convert; it judges no
+			// version and matches nothing. Its product is therefore not one
+			// the verified source defines, and must not suppress the other
+			// sources' matches on it.
+			if cn.Criterion.CPE.Range != nil && cn.Criterion.CPE.Range.Type == ccRangeTypes.RangeTypeUnconverted {
 				continue
 			}
 
