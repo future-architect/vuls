@@ -85,6 +85,61 @@ func Test_projectCPECriteria(t *testing.T) {
 			wantDefined: map[string]struct{}{"o:linux:linux_kernel": {}},
 		},
 		{
+			// An unconverted criterion judges no version: neither its CPE nor
+			// its product is defined, so it cannot suppress other sources'
+			// matches. It is not kept either (it never accepts a query).
+			name: "unconverted criterion defines nothing",
+			ca: criteriaTypes.FilteredCriteria{
+				Operator: criteriaTypes.CriteriaOperatorTypeOR,
+				Criterions: []criterionTypes.FilteredCriterion{
+					{
+						Criterion: criterionTypes.Criterion{
+							Type: criterionTypes.CriterionTypeCPE,
+							CPE: &ccTypes.Criterion{
+								Vulnerable: true,
+								CPE:        "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+								Range:      &ccRangeTypes.Range{Type: ccRangeTypes.RangeTypeUnconverted},
+							},
+						},
+					},
+					{
+						Criterion: criterionTypes.Criterion{
+							Type: criterionTypes.CriterionTypeCPE,
+							CPE: &ccTypes.Criterion{
+								Vulnerable: true,
+								CPE:        "cpe:2.3:a:paloaltonetworks:*:*:*:*:*:*:*:*:*",
+								Range:      &ccRangeTypes.Range{Type: ccRangeTypes.RangeTypeUnconverted},
+							},
+						},
+					},
+					{
+						Criterion: criterionTypes.Criterion{
+							Type: criterionTypes.CriterionTypeCPE,
+							CPE: &ccTypes.Criterion{
+								Vulnerable: true,
+								CPE:        "cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*",
+								Range:      &ccRangeTypes.Range{},
+							},
+						},
+						Accepts: criterionTypes.AcceptQueries{CPE: criterionTypes.CPEAccepts{Exact: []int{0}}},
+					},
+				},
+			},
+			wantCriteria: criteriaTypes.FilteredCriteria{
+				Operator: criteriaTypes.CriteriaOperatorTypeOR,
+				Criterions: []criterionTypes.FilteredCriterion{
+					{
+						Criterion: criterionTypes.Criterion{
+							Type: criterionTypes.CriterionTypeCPE,
+							CPE:  &ccTypes.Criterion{Vulnerable: true, CPE: "cpe:2.3:o:linux:linux_kernel:*:*:*:*:*:*:*:*"},
+						},
+						Accepts: criterionTypes.AcceptQueries{CPE: criterionTypes.CPEAccepts{Exact: []int{0}}},
+					},
+				},
+			},
+			wantDefined: map[string]struct{}{"o:linux:linux_kernel": {}},
+		},
+		{
 			// The non-vulnerable hardware guard is dropped from the walk-ready
 			// tree but its products (own CPE and CPEMatches) stay defined; the
 			// accepted criterion is flattened out of the AND child.
@@ -556,6 +611,47 @@ func Test_projectCPEDetection(t *testing.T) {
 						{
 							Criteria:        criteriaTypes.FilteredCriteria{Operator: criteriaTypes.CriteriaOperatorTypeOR},
 							DefinedProducts: map[string]struct{}{"a:vendora:producta": {}},
+						},
+					},
+				},
+			},
+		},
+		{
+			// A verified source whose only criterion is unconverted defines
+			// no product, so collectVerifiedProducts finds nothing to
+			// suppress other sources' matches with.
+			name: "verified source with only an unconverted criterion defines no product",
+			d: detectTypes.VulnerabilityDataDetection{
+				Ecosystem: ecosystemTypes.EcosystemTypeCPE,
+				Contents: map[sourceTypes.SourceID][]conditionTypes.FilteredCondition{
+					sourceTypes.OpenSSHSecurity: {
+						{
+							Criteria: criteriaTypes.FilteredCriteria{
+								Operator: criteriaTypes.CriteriaOperatorTypeOR,
+								Criterions: []criterionTypes.FilteredCriterion{
+									{
+										Criterion: criterionTypes.Criterion{
+											Type: criterionTypes.CriterionTypeCPE,
+											CPE: &ccTypes.Criterion{
+												Vulnerable: true,
+												CPE:        "cpe:2.3:a:openbsd:openssh:*:*:*:*:*:*:*:*",
+												Range:      &ccRangeTypes.Range{Type: ccRangeTypes.RangeTypeUnconverted},
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			want: vuls2.ProjectedDetection{
+				Ecosystem: ecosystemTypes.EcosystemTypeCPE,
+				Contents: map[sourceTypes.SourceID][]vuls2.ProjectedCondition{
+					sourceTypes.OpenSSHSecurity: {
+						{
+							Criteria:        criteriaTypes.FilteredCriteria{Operator: criteriaTypes.CriteriaOperatorTypeOR},
+							DefinedProducts: map[string]struct{}{},
 						},
 					},
 				},

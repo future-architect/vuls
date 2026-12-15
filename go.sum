@@ -70,10 +70,10 @@ github.com/MaineK00n/go-microsoft-version v0.0.0-20261029064356-a5b20527022c h1:
 github.com/MaineK00n/go-microsoft-version v0.0.0-20261029064356-a5b20527022c/go.mod h1:GNf+Vhnxk8/pW56jsxAeFCBP0VCgVQlLIJ812UnAj9c=
 github.com/MaineK00n/go-paloalto-version v0.0.0-20260324210858-f043171ba2bf h1:QDz92+GEPbIR4HTw2EGNgYqH+T9jxmO/OvFMfY715PE=
 github.com/MaineK00n/go-paloalto-version v0.0.0-20260324210858-f043171ba2bf/go.mod h1:ELOxzfAd4oAe4niMmoZlSiJwzf1DF+DjNdjsUcuqAR8=
-github.com/MaineK00n/vuls-data-update v0.0.0-20261203121042-23d9b35c0f53 h1:3GMMcCCvgdnsNZt3A27OX7BR4+04kyNrJkFMzwqz1Vg=
-github.com/MaineK00n/vuls-data-update v0.0.0-20261203121042-23d9b35c0f53/go.mod h1:iGYvFM+R+rlQUF6yLNUOLab9OUZWHY7c1rUR5a3Lk0U=
-github.com/MaineK00n/vuls2 v0.0.1-alpha.0.20261204022755-e07e885f57e1 h1:HkadvVEtWAqVn/XIIiVU/Em+J5K0UNDdEK95KRzDPhI=
-github.com/MaineK00n/vuls2 v0.0.1-alpha.0.20261204022755-e07e885f57e1/go.mod h1:Th0tSkUUkfqLAQ2kEkrMb80ZKmVNGiyKzBZB+C0VVlk=
+github.com/MaineK00n/vuls-data-update v0.0.0-20261214093907-edf2f94518d3 h1:J63S1gN9Xwjs4Y19IGlJI2T3oLKiLa0ESkTNT2LfRbg=
+github.com/MaineK00n/vuls-data-update v0.0.0-20261214093907-edf2f94518d3/go.mod h1:0eeTG+4i0SKy7zACcjJVrqzTSoRookvJk1M+3GJQsOk=
+github.com/MaineK00n/vuls2 v0.0.1-alpha.0.20261214103703-28f97d431580 h1:NQcOaU9fcDUHkyKn/0kbjkKD+/1B+LVtbiQS7x82sAY=
+github.com/MaineK00n/vuls2 v0.0.1-alpha.0.20261214103703-28f97d431580/go.mod h1:wCRrsjnhKnm5BxOlUDGebETjY3M1r2IKnqHsnoI/6hw=
 github.com/MakeNowJust/heredoc v1.0.0 h1:cXCdzVdstXyiTqTvfqk9SDHpKNjxuom+DOlyEeQ4pzQ=
 github.com/MakeNowJust/heredoc v1.0.0/go.mod h1:mG5amYoWBHf8vpLOuehzbGGw0EHxpZZ6lCpQ4fNJ8LE=
 github.com/Masterminds/goutils v1.1.1 h1:5nUrii3FMTL5diU80unEVvNevw1nH4+ZV4DSLVJLSYI=
@@ -533,8 +533,8 @@ github.com/kevinburke/ssh_config v1.4.0 h1:6xxtP5bZ2E4NF5tuQulISpTO2z8XbtH8cg1PW
 github.com/kevinburke/ssh_config v1.4.0/go.mod h1:q2RIzfka+BXARoNexmF9gkxEX7DmvbW9P4hIVx2Kg4M=
 github.com/keybase/go-keychain v0.0.1 h1:way+bWYa6lDppZoZcgMbYsvC7GxljxrskdNInRtuthU=
 github.com/keybase/go-keychain v0.0.1/go.mod h1:PdEILRW3i9D8JcdM+FmY6RwkHGnhHxXwkPPMeUgOK1k=
-github.com/klauspost/compress v1.20.3 h1:zWNoFqq/lSuYQRim3dUXlXeA0IqwuZGicdG5ZTfY5j4=
-github.com/klauspost/compress v1.20.3/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
+github.com/klauspost/compress v1.20.5 h1:rJj5VjH4xQxbnLphg6eqUcDxRFCw1jpMdDY9qXlrwSs=
+github.com/klauspost/compress v1.20.5/go.mod h1:LUdAzn7YLVvxLpc7y3V1m40wESHTgc1422pwwBSKYuI=
 github.com/klauspost/cpuid/v2 v2.4.0 h1:S6Hrbc7+ywsr0r+RLapfGBHfyefhCTwEh3A0tV913Dw=
 github.com/klauspost/cpuid/v2 v2.4.0/go.mod h1:19jmZ9mjzoF//ddRSUsv0zfBTJWh3QJh9FNxZTMrGxU=
 github.com/knqyf263/go-apk-version v0.0.0-20200609155635-041fdbb8563f h1:GvCU5GXhHq+7LeOzx/haG7HSIZokl3/0GkoUFzsRJjg=
