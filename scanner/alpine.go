@@ -105,6 +105,7 @@ func (o *alpine) scanPackages() error {
 		Release: release,
 		Version: version,
 	}
+	o.scanKernelBuild(&o.Kernel)
 
 	binaries, sources, err := o.scanInstalledPackages()
 	if err != nil {

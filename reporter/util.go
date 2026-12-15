@@ -57,6 +57,19 @@ func LoadScanResults(jsonDir string) (results models.ScanResults, err error) {
 
 		var r *models.ScanResult
 		path := filepath.Join(jsonDir, f.Name())
+
+		// "vuls report" writes the SBOMs beside the results, as
+		// <server>_cyclonedx.json and <server>_spdx.json. A server may be named
+		// web_spdx too, so the name only says which files to look into.
+		if strings.HasSuffix(f.Name(), "_cyclonedx.json") || strings.HasSuffix(f.Name(), "_spdx.json") {
+			sbom, err := isSBOM(path)
+			if err != nil {
+				return nil, err
+			}
+			if sbom {
+				continue
+			}
+		}
 		if r, err = loadOneServerScanResult(path); err != nil {
 			return nil, err
 		}
@@ -66,6 +79,23 @@ func LoadScanResults(jsonDir string) (results models.ScanResults, err error) {
 		return nil, xerrors.Errorf("There is no json file under %s", jsonDir)
 	}
 	return
+}
+
+// isSBOM reports whether the JSON file at path is a CycloneDX or SPDX
+// document rather than a scan result.
+func isSBOM(path string) (bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, xerrors.Errorf("Failed to read %s: %w", path, err)
+	}
+	var doc struct {
+		BOMFormat   string `json:"bomFormat"`
+		SPDXVersion string `json:"spdxVersion"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return false, xerrors.Errorf("Failed to parse %s: %w", path, err)
+	}
+	return doc.BOMFormat == "CycloneDX" || doc.SPDXVersion != "", nil
 }
 
 // loadOneServerScanResult read JSON data of one server
