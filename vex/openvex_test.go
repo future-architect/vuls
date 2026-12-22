@@ -413,8 +413,16 @@ func TestNamesPackageQualifiers(t *testing.T) {
 			t.Errorf("namesPackage(%s, %+v) = %v, want %v", tt.purl, tt.pkg, got, tt.want)
 		}
 	}
-	if !namesPackage(Component{ID: "pkg:deb/debian/bash", Identifiers: map[string]string{"purl": "pkg:deb/debian/bash@5.2.37-2"}}, constant.Debian, "13", bash) {
-		t.Error("the purl identifier is not read beside an @id that is a purl")
+	const whole = "pkg:deb/debian/bash@5.2.37-2"
+	for id, want := range map[string]bool{
+		"https://example.com/bash":                true,
+		"pkg:deb/debian/bash@5.2.37-2?arch=amd64": true,
+		"pkg:deb/debian/bash@5.2.37-2?arch=arm64": false,
+		"pkg:deb/debian/bash":                     false,
+	} {
+		if got := namesPackage(Component{ID: id, Identifiers: map[string]string{"purl": whole}}, constant.Debian, "13", bash); got != want {
+			t.Errorf("namesPackage(%s with the purl identifier %s) = %v, want %v", id, whole, got, want)
+		}
 	}
 }
 
@@ -452,6 +460,15 @@ func TestApplyPartOfPackage(t *testing.T) {
 				t.Errorf("removed = %v", removed)
 			}
 		})
+	}
+}
+
+func TestApplyServerHash(t *testing.T) {
+	r := newResult()
+	s := statement("CVE-2025-0003", StatusNotAffected, nil, "web", image)
+	s.Products[0].Hashes = map[string]string{"sha-256": "0123"}
+	if removed, _ := Apply(&r, []Document{{Statements: []Statement{s}}}); len(removed) != 0 {
+		t.Errorf("removed = %v by a server with a hash", removed)
 	}
 }
 

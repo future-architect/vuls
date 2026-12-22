@@ -147,6 +147,10 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 				if n, err := url.PathUnescape(name); err != nil || n != server {
 					continue
 				}
+				// Nothing confirms that the server is that build.
+				if len(p.Hashes) > 0 {
+					continue
+				}
 				if len(p.Subcomponents) == 0 {
 					// It names no package. Keep it to say so in Kept.
 					comps = append(comps, Component{ID: p.ID})
@@ -315,16 +319,17 @@ func compareTime(a, b *time.Time) int {
 }
 
 // namesPackage reports whether c, by its @id or its purl identifier, names pkg
-// of a host of family/release.
+// of a host of family/release. When both are purls, both have to name it.
 func namesPackage(c Component, family, release string, pkg models.Package) bool {
 	// The result has no hash of a package to confirm that it is that build.
 	if len(c.Hashes) > 0 {
 		return false
 	}
-	return slices.ContainsFunc([]string{c.ID, c.Identifiers["purl"]}, func(id string) bool {
+	named := false
+	for _, id := range []string{c.ID, c.Identifiers["purl"]} {
 		purl, err := packageurl.FromString(id)
 		if err != nil {
-			return false
+			continue
 		}
 		if purl.Type != purlType(family) || purl.Namespace != family {
 			return false
@@ -389,8 +394,9 @@ func namesPackage(c Component, family, release string, pkg models.Package) bool 
 				return false
 			}
 		}
-		return true
-	})
+		named = true
+	}
+	return named
 }
 
 // purlType is the purl type of the OS packages of family, as vuls's SBOM
