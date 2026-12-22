@@ -51,17 +51,40 @@ func (*VexApplyCmd) Usage() string {
 		[-quiet]
 		[RFC3339 datetime format under results dir]
 
+	EXPERIMENTAL: the statements it takes and what it writes may change.
+
 	Run it after "vuls report", which writes the detected CVEs into the
 	results. A CVE is removed when, for every package it was detected in,
-	the latest statement naming the package by its purl
-	(pkg:<deb|rpm|apk>/<family>/<name>@<version>, as vuls's SBOM gives it)
-	is not_affected. A CVE also detected outside OS packages is kept.
+	the latest statement naming the package is not_affected. A CVE also
+	detected outside OS packages is kept.
 	-debug shows why each CVE a statement is about was removed or kept.
 
-	Only the results JSON is rewritten: run "vuls report" again for the
-	reports and notifications. That run keeps the CVEs removed here, unless
-	it is given -refresh-cve or none of the CVEs left in a result has CVE
-	content (as when none is left), in which case it detects again.
+	A statement names a package by its purl, as vuls's SBOM gives it:
+	pkg:<deb|rpm|apk>/<family>/<name>@<version>. A purl without the version,
+	or without the epoch of a package that has one, names no package, even
+	in a later statement that says affected.
+
+	The purl of a product is about the package on every server. For one
+	server, give the server as the product and the packages as its
+	subcomponents:
+	  "products": [{
+	    "@id": "tag:vuls.io,2026:server:<server or container@server>",
+	    "subcomponents": [{"@id": "pkg:deb/debian/bash@5.2.37-2"}]
+	  }]
+
+	Nothing ties a statement to the state a server was in. When it rests on
+	that state, such as a kernel module not being loaded, limit it to the
+	server, make the document again from every scan, and give only that
+	document: an older one keeps removing the CVE after the state changed.
+
+	The results JSON is rewritten without the CVEs removed, and appliedVEX in
+	it records the documents and the CVEs each removed. The reports are not
+	rewritten. With notifications or -diff, run
+	  vuls report        (without either)
+	  vuls vex-apply -vex=...
+	  vuls report -diff -to-...
+	so that they are about the CVEs left. A later "vuls report" keeps the
+	CVEs removed unless it is given -refresh-cve, which detects again.
 `
 }
 

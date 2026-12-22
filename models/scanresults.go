@@ -43,6 +43,7 @@ type ScanResult struct {
 	ReportedVersion  string            `json:"reportedVersion"`
 	ReportedRevision string            `json:"reportedRevision"`
 	ReportedBy       string            `json:"reportedBy"`
+	AppliedVEX       []AppliedVEX      `json:"appliedVEX,omitempty"`
 	Errors           []string          `json:"errors"`
 	Warnings         []string          `json:"warnings"`
 
@@ -63,6 +64,19 @@ type ScanResult struct {
 		Scan   config.Config `json:"scan"`
 		Report config.Config `json:"report"`
 	} `json:"config"`
+}
+
+// AppliedVEX is an OpenVEX document "vuls vex-apply" took CVEs out of
+// ScannedCves by. Detecting the CVEs again clears it.
+type AppliedVEX struct {
+	File      string     `json:"file"`
+	SHA256    string     `json:"sha256"`
+	ID        string     `json:"id"`
+	Timestamp *time.Time `json:"timestamp,omitempty"`
+	// RemovedCveIDs are the CVEs a statement of the document ruled out for a
+	// package. One detected in several packages may take several documents, and
+	// is then under each of them.
+	RemovedCveIDs []string `json:"removedCveIDs"`
 }
 
 // Container has Container information

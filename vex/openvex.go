@@ -2,9 +2,13 @@
 package vex
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -16,12 +20,16 @@ import (
 	"github.com/future-architect/vuls/models"
 )
 
-// Document is the part of an OpenVEX v0.2.0 document applying it needs.
+// Document is the part of an OpenVEX v0.2.0 document applying it needs, with
+// the file Load read it from.
 type Document struct {
 	Context    string      `json:"@context"`
 	ID         string      `json:"@id"`
 	Timestamp  *time.Time  `json:"timestamp,omitempty"`
 	Statements []Statement `json:"statements"`
+
+	File   string `json:"-"` // base name
+	SHA256 string `json:"-"`
 }
 
 // Statement is an OpenVEX statement.
@@ -37,19 +45,27 @@ type Statement struct {
 	ImpactStatement string     `json:"impact_statement,omitempty"`
 }
 
-// Product is an OpenVEX product.
-type Product struct {
+// Component is an OpenVEX component: a product or a subcomponent of one.
+type Component struct {
 	ID          string            `json:"@id"`
 	Identifiers map[string]string `json:"identifiers,omitempty"`
+}
+
+// Product is an OpenVEX product: a package, or a server with the packages as
+// its subcomponents.
+type Product struct {
+	Component
+	Subcomponents []Component `json:"subcomponents,omitempty"`
 }
 
 const (
 	// StatusNotAffected is the status a statement needs to remove a CVE.
 	StatusNotAffected = "not_affected"
 
-	// ServerIdentifier is the identifier that, when a product has it, names
-	// the server (or <container>@<server>) the statement is about.
-	ServerIdentifier = "vuls:server"
+	// ServerIDPrefix is what the @id of a product that is a server starts
+	// with. The server name, or <container>@<server>, follows, escaped as a
+	// URL path segment.
+	ServerIDPrefix = "tag:vuls.io,2026:server:"
 )
 
 // Load reads an OpenVEX document.
@@ -65,6 +81,8 @@ func Load(path string) (Document, error) {
 	if !strings.HasPrefix(d.Context, "https://openvex.dev/ns/v0.2") {
 		return Document{}, xerrors.Errorf("Unexpected @context of %s. expected: https://openvex.dev/ns/v0.2.x, actual: %q", path, d.Context)
 	}
+	sum := sha256.Sum256(bs)
+	d.File, d.SHA256 = filepath.Base(path), hex.EncodeToString(sum[:])
 	return d, nil
 }
 
@@ -76,31 +94,35 @@ type Removed struct {
 }
 
 // Kept is a CVE that Apply left in a scan result although statements about
-// it are for this server (they name one of its packages, or have no or this
-// server's vuls:server identifier), with why.
+// it are for this server (they name one of its packages, or are not limited to
+// another server), with why.
 type Kept struct {
 	CveID  string
 	Reason string
 }
 
 // Apply removes from r.ScannedCves each CVE that the documents rule out for
-// every package it was detected in, and returns the CVEs removed and the CVEs
-// kept although statements about them are for this server.
+// every package it was detected in, records the documents that did in
+// r.AppliedVEX, and returns the CVEs removed and the CVEs kept although
+// statements about them are for this server.
 //
 // A CVE also detected outside OS packages (a library, a CPE, WordPress, a
 // GitHub security alert, a Windows KB) is kept: the statements name OS
 // packages only.
 //
 // A package is ruled out for a CVE when, of the statements about that CVE (by
-// name or alias) whose products name the package, the latest is not_affected.
-// A product names a package by its purl, the form vuls's SBOM gives an OS
+// name or alias) that name the package, the latest is not_affected. A
+// statement names a package by its purl, the form vuls's SBOM gives an OS
 // package: pkg:<deb|rpm|apk>/<family>/<name>@[<epoch>:]<version>[-<release>],
 // whose distro qualifier, an arch qualifier when the package has an arch, and
-// an epoch qualifier, when given, have to match too; and when it has a
-// vuls:server identifier, the server has to match. A product whose @id is not
-// a purl may give it as its purl identifier. Statements are ordered by
-// their timestamp, or their document's, as OpenVEX orders them; when the
-// latest ones disagree, the package is not ruled out.
+// an epoch qualifier, when given, have to match too. The purl is the @id or
+// the purl identifier of
+//   - a product: the statement is then about the package on every server, or
+//   - a subcomponent of a product whose @id is ServerIDPrefix and a server:
+//     the statement is then about the package on that server only.
+//
+// Statements are ordered by their timestamp, or their document's, as OpenVEX
+// orders them; when the latest ones disagree, the package is not ruled out.
 func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 	server := r.ServerName
 	if r.Container.ContainerID != "" {
@@ -108,14 +130,34 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 	}
 
 	byCVE := make(map[string][]datedStatement)
-	for _, d := range docs {
+	for i, d := range docs {
 		for _, s := range d.Statements {
+			var comps []Component
+			for _, p := range s.Products {
+				name, ok := strings.CutPrefix(p.ID, ServerIDPrefix)
+				if !ok {
+					comps = append(comps, p.Component)
+					continue
+				}
+				if n, err := url.PathUnescape(name); err != nil || n != server {
+					continue
+				}
+				if len(p.Subcomponents) == 0 {
+					// It names no package. Keep it to say so in Kept.
+					comps = append(comps, p.Component)
+					continue
+				}
+				comps = append(comps, p.Subcomponents...)
+			}
+			if len(comps) == 0 {
+				continue
+			}
 			ts := s.Timestamp
 			if ts == nil {
 				ts = d.Timestamp
 			}
 			for _, id := range append([]string{s.Vulnerability.Name}, s.Vulnerability.Aliases...) {
-				byCVE[id] = append(byCVE[id], datedStatement{Statement: s, ts: ts})
+				byCVE[id] = append(byCVE[id], datedStatement{Statement: s, ts: ts, doc: i, comps: comps})
 			}
 		}
 	}
@@ -124,74 +166,72 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 		removed []Removed
 		kept    []Kept
 	)
+	removedBy := make([][]string, len(docs))
 	for id, v := range r.ScannedCves {
 		ss, ok := byCVE[id]
 		if !ok {
 			continue
 		}
-		names := func(prod Product, pkg models.Package) bool {
-			return namesPackage(prod, server, r.Family, r.Release, pkg)
+		names := func(s datedStatement, pkg models.Package) bool {
+			return slices.ContainsFunc(s.comps, func(c Component) bool { return namesPackage(c, r.Family, r.Release, pkg) })
 		}
-		if !namesAny(v, ss, names, r.Packages) {
-			if p, ok := productFor(ss, server); ok {
-				kept = append(kept, Kept{CveID: id, Reason: fmt.Sprintf("no statement names a package it was detected in (a product: %s)", p.ID)})
-			}
+		if !slices.ContainsFunc(v.AffectedPackages, func(p models.PackageFixStatus) bool {
+			pkg, ok := r.Packages[p.Name]
+			return ok && slices.ContainsFunc(ss, func(s datedStatement) bool { return names(s, pkg) })
+		}) {
+			kept = append(kept, Kept{CveID: id, Reason: fmt.Sprintf("no statement names a package it was detected in (one names: %s)", ss[0].comps[0].ID)})
 			continue
 		}
-		rm, reason := ruleOut(id, v, ss, names, r.Packages)
+		byPkg, reason := ruleOut(v, ss, names, r.Packages)
 		if reason != "" {
 			kept = append(kept, Kept{CveID: id, Reason: reason})
 			continue
 		}
 		delete(r.ScannedCves, id)
+		rm := Removed{CveID: id, Statements: make(map[string]Statement, len(byPkg))}
+		for name, s := range byPkg {
+			rm.Statements[name] = s.Statement
+			removedBy[s.doc] = append(removedBy[s.doc], id)
+		}
 		removed = append(removed, rm)
 	}
 	slices.SortFunc(removed, func(a, b Removed) int { return strings.Compare(a.CveID, b.CveID) })
 	slices.SortFunc(kept, func(a, b Kept) int { return strings.Compare(a.CveID, b.CveID) })
+
+	for i, ids := range removedBy {
+		if len(ids) == 0 {
+			continue
+		}
+		slices.Sort(ids)
+		r.AppliedVEX = append(r.AppliedVEX, models.AppliedVEX{
+			File:          docs[i].File,
+			SHA256:        docs[i].SHA256,
+			ID:            docs[i].ID,
+			Timestamp:     docs[i].Timestamp,
+			RemovedCveIDs: slices.Compact(ids),
+		})
+	}
 	return removed, kept
 }
 
-// namesAny reports whether a statement of ss names a package v was detected in.
-func namesAny(v models.VulnInfo, ss []datedStatement, names func(Product, models.Package) bool, pkgs models.Packages) bool {
-	return slices.ContainsFunc(v.AffectedPackages, func(p models.PackageFixStatus) bool {
-		pkg, ok := pkgs[p.Name]
-		return ok && slices.ContainsFunc(ss, func(s datedStatement) bool {
-			return slices.ContainsFunc(s.Products, func(prod Product) bool { return names(prod, pkg) })
-		})
-	})
-}
-
-// productFor returns a product of ss that is for server: one without a
-// vuls:server identifier, or with server's.
-func productFor(ss []datedStatement, server string) (Product, bool) {
-	for _, s := range ss {
-		for _, prod := range s.Products {
-			if sv, ok := prod.Identifiers[ServerIdentifier]; !ok || sv == server {
-				return prod, true
-			}
-		}
-	}
-	return Product{}, false
-}
-
-// ruleOut returns the statements that rule v out for every package it was
-// detected in, or why it is not ruled out.
-func ruleOut(id string, v models.VulnInfo, ss []datedStatement, names func(Product, models.Package) bool, pkgs models.Packages) (Removed, string) {
+// ruleOut returns, for each package v was detected in, the statement that
+// rules it out, or why v is not ruled out.
+func ruleOut(v models.VulnInfo, ss []datedStatement, names func(datedStatement, models.Package) bool, pkgs models.Packages) (map[string]datedStatement, string) {
 	switch {
 	case len(v.LibraryFixedIns) > 0, len(v.CpeURIs) > 0, len(v.WpPackageFixStats) > 0, len(v.GitHubSecurityAlerts) > 0, len(v.WindowsKBFixedIns) > 0:
-		return Removed{}, "also detected outside OS packages"
+		return nil, "also detected outside OS packages"
 	case len(v.AffectedPackages) == 0:
-		return Removed{}, "not detected in an OS package"
+		return nil, "not detected in an OS package"
 	}
-	rm := Removed{CveID: id, Statements: make(map[string]Statement, len(v.AffectedPackages))}
+	byPkg := make(map[string]datedStatement, len(v.AffectedPackages))
 	for _, p := range v.AffectedPackages {
 		pkg, ok := pkgs[p.Name]
 		if !ok {
-			return Removed{}, fmt.Sprintf("%s is not in the packages of the result", p.Name)
+			return nil, fmt.Sprintf("%s is not in the packages of the result", p.Name)
 		}
 		matched := false
-		s, ok := latest(ss, func(s Statement) bool {
-			if slices.ContainsFunc(s.Products, func(prod Product) bool { return names(prod, pkg) }) {
+		s, ok := latest(ss, func(s datedStatement) bool {
+			if names(s, pkg) {
 				matched = true
 				return true
 			}
@@ -199,29 +239,33 @@ func ruleOut(id string, v models.VulnInfo, ss []datedStatement, names func(Produ
 		})
 		switch {
 		case !matched:
-			return Removed{}, fmt.Sprintf("no statement names %s", p.Name)
+			return nil, fmt.Sprintf("no statement names %s", p.Name)
 		case !ok:
-			return Removed{}, fmt.Sprintf("the latest statements naming %s disagree", p.Name)
+			return nil, fmt.Sprintf("the latest statements naming %s disagree", p.Name)
 		case s.Status != StatusNotAffected:
-			return Removed{}, fmt.Sprintf("the latest statement naming %s is %s", p.Name, s.Status)
+			return nil, fmt.Sprintf("the latest statement naming %s is %s", p.Name, s.Status)
 		}
-		rm.Statements[p.Name] = s
+		byPkg[p.Name] = s
 	}
-	return rm, ""
+	return byPkg, ""
 }
 
+// datedStatement is a statement of docs[doc], with the components it is about
+// on the server of the result.
 type datedStatement struct {
 	Statement
-	ts *time.Time
+	ts    *time.Time
+	doc   int
+	comps []Component
 }
 
 // latest returns the latest of ss that match, and false when none matches or
 // the latest ones disagree on the status. A statement without a timestamp is
 // older than one with.
-func latest(ss []datedStatement, match func(Statement) bool) (Statement, bool) {
+func latest(ss []datedStatement, match func(datedStatement) bool) (datedStatement, bool) {
 	var best []datedStatement
 	for _, s := range ss {
-		if !match(s.Statement) {
+		if !match(s) {
 			continue
 		}
 		switch c := compareTime(s.ts, firstTS(best)); {
@@ -232,14 +276,14 @@ func latest(ss []datedStatement, match func(Statement) bool) (Statement, bool) {
 		}
 	}
 	if len(best) == 0 {
-		return Statement{}, false
+		return datedStatement{}, false
 	}
 	for _, s := range best[1:] {
 		if s.Status != best[0].Status {
-			return Statement{}, false
+			return datedStatement{}, false
 		}
 	}
-	return best[0].Statement, true
+	return best[0], true
 }
 
 func firstTS(ss []datedStatement) *time.Time {
@@ -262,15 +306,11 @@ func compareTime(a, b *time.Time) int {
 	}
 }
 
-// namesPackage reports whether prod names pkg of a host of family/release
-// scanned as server.
-func namesPackage(prod Product, server, family, release string, pkg models.Package) bool {
-	if s, ok := prod.Identifiers[ServerIdentifier]; ok && s != server {
-		return false
-	}
-	purl, err := packageurl.FromString(prod.ID)
+// namesPackage reports whether c names pkg of a host of family/release.
+func namesPackage(c Component, family, release string, pkg models.Package) bool {
+	purl, err := packageurl.FromString(c.ID)
 	if err != nil {
-		id, ok := prod.Identifiers["purl"]
+		id, ok := c.Identifiers["purl"]
 		if !ok {
 			return false
 		}
@@ -315,7 +355,7 @@ func namesPackage(prod Product, server, family, release string, pkg models.Packa
 	if purlVersion != version {
 		return false
 	}
-	// The Debian scanner records no arch, and vuls's SBOM then gives none.
+	// vuls's SBOM gives no arch for a package that has none in the result.
 	if a, ok := q["arch"]; ok && pkg.Arch != "" && a != pkg.Arch {
 		return false
 	}

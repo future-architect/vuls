@@ -29,6 +29,10 @@ func reuseScannedCves(r *models.ScanResult) bool {
 }
 
 func needToRefreshCve(r models.ScanResult) bool {
+	// vex-apply works on detected CVEs, and may leave none with contents.
+	if len(r.AppliedVEX) > 0 {
+		return false
+	}
 	for _, cve := range r.ScannedCves {
 		if 0 < len(cve.CveContents) {
 			return false

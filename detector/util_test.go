@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/future-architect/vuls/models"
 )
 
 func TestListValidJSONDirs_SortedDescending(t *testing.T) {
@@ -59,5 +61,36 @@ func TestListValidJSONDirs_SortedDescending(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("dirs[%d] = %s, want %s", i, got[i], want[i])
 		}
+	}
+}
+
+func TestNeedToRefreshCve(t *testing.T) {
+	tests := []struct {
+		name string
+		in   models.ScanResult
+		want bool
+	}{
+		{
+			name: "only scanned",
+			in:   models.ScanResult{ScannedCves: models.VulnInfos{}},
+			want: true,
+		},
+		{
+			name: "detected",
+			in:   models.ScanResult{ScannedCves: models.VulnInfos{"CVE-2025-0001": {CveID: "CVE-2025-0001", CveContents: models.CveContents{models.Nvd: {{CveID: "CVE-2025-0001"}}}}}},
+			want: false,
+		},
+		{
+			name: "every detected CVE removed by vex-apply",
+			in:   models.ScanResult{ScannedCves: models.VulnInfos{}, AppliedVEX: []models.AppliedVEX{{File: "web.vex.json", RemovedCveIDs: []string{"CVE-2025-0001"}}}},
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := needToRefreshCve(tt.in); got != tt.want {
+				t.Errorf("needToRefreshCve() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

@@ -30,6 +30,7 @@ func Detect(rs []models.ScanResult, dir string) ([]models.ScanResult, error) {
 
 		if !reuseScannedCves(&r) {
 			r.ScannedCves = models.VulnInfos{}
+			r.AppliedVEX = nil
 		}
 
 		if err := DetectLibsCves(&r, config.Conf.TrivyOpts, config.Conf.LogOpts, config.Conf.NoProgress); err != nil {
