@@ -41,30 +41,32 @@ func (l *base) scanKernelBuild(kernel *models.Kernel) {
 		l.log.Warnf("Failed to get the loaded kernel modules: %s", r)
 	}
 
-	if !kernelReleaseRegexp.MatchString(kernel.Release) {
-		l.log.Warnf("Skip collecting the built-in modules and the kernel configuration of an unexpected kernel release: %q", kernel.Release)
-		return
-	}
+	// /proc/config.gz, there when the kernel has CONFIG_IKCONFIG_PROC, is the
+	// configuration of the running kernel itself. The files are of the kernel
+	// installed under its release, which may have been replaced since the boot.
+	// Fedora and ostree-based systems may have only the one beside the modules.
+	configCmds := []string{"zcat /proc/config.gz"}
+	if kernelReleaseRegexp.MatchString(kernel.Release) {
+		configCmds = append(configCmds,
+			fmt.Sprintf("cat /boot/config-%s", kernel.Release),
+			fmt.Sprintf("cat /lib/modules/%s/config", kernel.Release),
+		)
 
-	if r := l.exec(fmt.Sprintf("cat /lib/modules/%s/modules.builtin", kernel.Release), noSudo); r.isSuccess() {
-		mods, err := parseModulesBuiltin(r.Stdout)
-		if err != nil {
-			l.log.Warnf("Failed to parse /lib/modules/%s/modules.builtin: %s", kernel.Release, err)
+		if r := l.exec(fmt.Sprintf("cat /lib/modules/%s/modules.builtin", kernel.Release), noSudo); r.isSuccess() {
+			mods, err := parseModulesBuiltin(r.Stdout)
+			if err != nil {
+				l.log.Warnf("Failed to parse /lib/modules/%s/modules.builtin: %s", kernel.Release, err)
+			}
+			kernel.BuiltinModules = mods
+		} else {
+			l.log.Warnf("Failed to get the built-in kernel modules: %s", r)
 		}
-		kernel.BuiltinModules = mods
 	} else {
-		l.log.Warnf("Failed to get the built-in kernel modules: %s", r)
+		l.log.Warnf("Skip the files of an unexpected kernel release: %q", kernel.Release)
 	}
 
-	// Fedora and ostree-based systems may have the configuration only beside
-	// the modules. /proc/config.gz is there when the kernel has
-	// CONFIG_IKCONFIG_PROC, as kernels without either file (WSL) often do.
 	var errs []string
-	for _, c := range []string{
-		fmt.Sprintf("cat /boot/config-%s", kernel.Release),
-		fmt.Sprintf("cat /lib/modules/%s/config", kernel.Release),
-		"zcat /proc/config.gz",
-	} {
+	for _, c := range configCmds {
 		r := l.exec(c, noSudo)
 		if !r.isSuccess() {
 			errs = append(errs, fmt.Sprintf("%s: exit status %d: %s", c, r.ExitStatus, strings.TrimSpace(r.Stderr)))
