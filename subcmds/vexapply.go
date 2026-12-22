@@ -65,11 +65,12 @@ func (*VexApplyCmd) Usage() string {
 	qualifiers distro (the release, such as 24.04), arch and repo. A purl
 	written otherwise (without the version, without the epoch of a package
 	that has one, with distro=ubuntu-24.04, or with other qualifiers) names
-	no package, even in a later statement that says affected. A package
-	without an arch in the results is named whatever the arch in the purl.
+	no package, even in a later statement that says affected. The same goes
+	for one with hashes. A package without an arch in the results is named
+	whatever the arch in the purl.
 
-	The purl of a product is about the package on every server. For one
-	server, give the server as the product and the packages as its
+	The purl of a product without subcomponents is about the package on every
+	server. For one server, give the server as the product and the packages as its
 	subcomponents:
 	  "products": [{
 	    "@id": "tag:vuls.io,2026:server:<server or container@server>",

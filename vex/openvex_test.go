@@ -439,6 +439,22 @@ func TestApplyKeptOutsideOSPackages(t *testing.T) {
 	}
 }
 
+func TestApplyPartOfPackage(t *testing.T) {
+	for name, set := range map[string]func(*Product){
+		"subcomponent": func(p *Product) { p.Subcomponents = []Component{{ID: "pkg:generic/zlib@1.3"}} },
+		"hash":         func(p *Product) { p.Hashes = map[string]string{"sha-256": "0123"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newResult()
+			s := statement("CVE-2025-0003", StatusNotAffected, nil, "", image)
+			set(&s.Products[0])
+			if removed, _ := Apply(&r, []Document{{Statements: []Statement{s}}}); len(removed) != 0 {
+				t.Errorf("removed = %v", removed)
+			}
+		})
+	}
+}
+
 func TestApplyServerPurlIdentifier(t *testing.T) {
 	r := newResult()
 	s := statement("CVE-2025-0003", StatusNotAffected, nil, "web")

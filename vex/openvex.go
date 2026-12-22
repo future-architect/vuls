@@ -49,6 +49,7 @@ type Statement struct {
 type Component struct {
 	ID          string            `json:"@id"`
 	Identifiers map[string]string `json:"identifiers,omitempty"`
+	Hashes      map[string]string `json:"hashes,omitempty"`
 }
 
 // Product is an OpenVEX product: a package, or a server with the packages as
@@ -117,7 +118,8 @@ type Kept struct {
 // whose distro, repo and epoch qualifiers, and arch qualifier when the package
 // has an arch, have to match too when given, and which has no others. The purl
 // is the @id or the purl identifier of
-//   - a product: the statement is then about the package on every server, or
+//   - a product without subcomponents: the statement is then about the package
+//     on every server, or
 //   - a subcomponent of a product whose @id is ServerIDPrefix and a server:
 //     the statement is then about the package on that server only.
 //
@@ -136,7 +138,10 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 			for _, p := range s.Products {
 				name, ok := strings.CutPrefix(p.ID, ServerIDPrefix)
 				if !ok {
-					comps = append(comps, p.Component)
+					// With subcomponents, it is about those parts of the package.
+					if len(p.Subcomponents) == 0 {
+						comps = append(comps, p.Component)
+					}
 					continue
 				}
 				if n, err := url.PathUnescape(name); err != nil || n != server {
@@ -312,6 +317,10 @@ func compareTime(a, b *time.Time) int {
 // namesPackage reports whether c, by its @id or its purl identifier, names pkg
 // of a host of family/release.
 func namesPackage(c Component, family, release string, pkg models.Package) bool {
+	// The result has no hash of a package to confirm that it is that build.
+	if len(c.Hashes) > 0 {
+		return false
+	}
 	return slices.ContainsFunc([]string{c.ID, c.Identifiers["purl"]}, func(id string) bool {
 		purl, err := packageurl.FromString(id)
 		if err != nil {
