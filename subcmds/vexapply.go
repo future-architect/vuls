@@ -54,18 +54,19 @@ func (*VexApplyCmd) Usage() string {
 	EXPERIMENTAL: the statements it takes and what it writes may change.
 
 	Run it after "vuls report", which writes the detected CVEs into the
-	results: before it, what is removed is detected again. A CVE is removed when, for every package it was detected in,
-	the latest statement naming the package is not_affected. A CVE also
-	detected outside OS packages is kept.
+	results. What is removed before that report is detected again by it.
+	A CVE is removed when, for every package it was detected in, the latest
+	statement naming the package is not_affected. A CVE also detected outside
+	OS packages is kept.
 	-debug shows why each CVE a statement is about was removed or kept.
 
 	A statement names a package by its purl, as vuls's SBOM gives it:
-	pkg:<deb|rpm|apk>/<family>/<name>@<version>, with ?distro=<release>, such
-	as 24.04, &arch= and &repo= or without. A purl written otherwise (without
-	the version, without the epoch of a package that has one, or with
-	distro=ubuntu-24.04) names no package, even in a later statement that
-	says affected. A package without an arch in the results is named
-	whatever the arch in the purl.
+	pkg:<deb|rpm|apk>/<family>/<name>@<version>, with or without the
+	qualifiers distro (the release, such as 24.04), arch and repo. A purl
+	written otherwise (without the version, without the epoch of a package
+	that has one, with distro=ubuntu-24.04, or with other qualifiers) names
+	no package, even in a later statement that says affected. A package
+	without an arch in the results is named whatever the arch in the purl.
 
 	The purl of a product is about the package on every server. For one
 	server, give the server as the product and the packages as its
@@ -87,7 +88,8 @@ func (*VexApplyCmd) Usage() string {
 	  vuls vex-apply -vex=...
 	  vuls report -diff -to-...
 	so that they are about the CVEs left. A later "vuls report" keeps the
-	CVEs removed unless it is given -refresh-cve, which detects again.
+	CVEs removed unless it is given -refresh-cve, which detects again. A later
+	statement that says affected does not bring back a CVE removed before.
 `
 }
 

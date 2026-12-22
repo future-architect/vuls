@@ -639,6 +639,7 @@ func TestLoadScanResultsSkipsReportOutputs(t *testing.T) {
 		"web_cyclonedx.json": `{"bomFormat":"CycloneDX","components":[]}`,
 		"web_spdx.json":      `{"spdxVersion":"SPDX-2.3","packages":[]}`,
 		"db_spdx.json":       `{"serverName":"db_spdx"}`,
+		"web.vex.json":       `{"@context":"https://openvex.dev/ns/v0.2.0","statements":[]}`,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 			t.Fatal(err)

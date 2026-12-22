@@ -115,8 +115,8 @@ type Kept struct {
 // statement names a package by its purl, the form vuls's SBOM gives an OS
 // package: pkg:<deb|rpm|apk>/<family>/<name>@[<epoch>:]<version>[-<release>],
 // whose distro, repo and epoch qualifiers, and arch qualifier when the package
-// has an arch, have to match too when given. The purl is the @id or the purl
-// identifier of
+// has an arch, have to match too when given, and which has no others. The purl
+// is the @id or the purl identifier of
 //   - a product: the statement is then about the package on every server, or
 //   - a subcomponent of a product whose @id is ServerIDPrefix and a server:
 //     the statement is then about the package on that server only.
@@ -359,15 +359,26 @@ func namesPackage(c Component, family, release string, pkg models.Package) bool 
 		if purlVersion != version {
 			return false
 		}
-		// vuls's SBOM gives no arch for a package that has none in the result.
-		if a, ok := q["arch"]; ok && pkg.Arch != "" && a != pkg.Arch {
-			return false
-		}
-		if d, ok := q["distro"]; ok && d != release {
-			return false
-		}
-		if repo, ok := q["repo"]; ok && repo != pkg.Repository {
-			return false
+		for k, v := range q {
+			switch k {
+			case "epoch":
+			case "arch":
+				// vuls's SBOM gives none for a package that has none in the result.
+				if pkg.Arch != "" && v != pkg.Arch {
+					return false
+				}
+			case "distro":
+				if v != release {
+					return false
+				}
+			case "repo":
+				if v != pkg.Repository {
+					return false
+				}
+			default:
+				// The result does not tell whether the package has it.
+				return false
+			}
 		}
 		return true
 	})

@@ -404,6 +404,7 @@ func TestNamesPackageQualifiers(t *testing.T) {
 		{purl: "pkg:deb/debian/bash@5.2.37-2?distro=debian-13", pkg: bash},
 		{purl: "pkg:deb/debian/bash@5.2.37-2?repo=sid", pkg: bash},
 		{purl: "pkg:deb/debian/bash@5.2.37-2?repo=trixie", pkg: models.Package{Name: "bash", Version: "5.2.37-2"}},
+		{purl: "pkg:deb/debian/bash@5.2.37-2?checksum=sha256:0123", pkg: bash},
 		{purl: "pkg:deb/debian/bash@5.2.37-2#usr/bin/bash", pkg: bash},
 		{purl: "pkg:deb/debian/bash", pkg: bash},
 		{purl: "pkg:deb/debian/bash", pkg: models.Package{Name: "bash"}},
