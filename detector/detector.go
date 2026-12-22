@@ -30,6 +30,10 @@ func Detect(rs []models.ScanResult, dir string) ([]models.ScanResult, error) {
 
 		if !reuseScannedCves(&r) {
 			r.ScannedCves = models.VulnInfos{}
+		}
+		// What trivy detected is not detected again: what vex-apply removed from
+		// it stays removed, and so does the record.
+		if r.ScannedBy != "trivy" {
 			r.AppliedVEX = nil
 		}
 
