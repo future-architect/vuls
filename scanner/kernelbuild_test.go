@@ -98,6 +98,7 @@ func TestScanKernelBuild(t *testing.T) {
 			for name, script := range map[string]string{
 				"uname": "#!/bin/sh\necho x86_64\n",
 				"cat":   fmt.Sprintf("#!/bin/sh\nexec /bin/cat '%s'\"$1\"\n", filepath.Join(root, "files")),
+				"cut":   fmt.Sprintf("#!/bin/sh\nexec /usr/bin/cut -d \"$2\" -f \"$4\" '%s'\"$5\"\n", filepath.Join(root, "files")),
 				"zcat":  fmt.Sprintf("#!/bin/sh\nexec /bin/cat '%s'\"$1\"\n", filepath.Join(root, "files")),
 			} {
 				if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0700); err != nil {

@@ -31,7 +31,9 @@ func (l *base) scanKernelBuild(kernel *models.Kernel) {
 		l.log.Warnf("Failed to get the machine hardware name: %s", r)
 	}
 
-	if r := l.exec("cat /proc/modules", noSudo); r.isSuccess() {
+	// Only the names: root reads the addresses of the modules too, and the output
+	// of a command goes to the debug log.
+	if r := l.exec("cut -d ' ' -f 1 /proc/modules", noSudo); r.isSuccess() {
 		mods, err := parseProcModules(r.Stdout)
 		if err != nil {
 			l.log.Warnf("Failed to parse /proc/modules: %s", err)
