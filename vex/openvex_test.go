@@ -337,10 +337,34 @@ func TestApplyRecordsDocuments(t *testing.T) {
 		t.Errorf("AppliedVEX = %+v, want %+v", r.AppliedVEX, want)
 	}
 
+	// A document applied again beside another adds to its entry.
+	r = newResult()
+	Apply(&r, docs[:1])
+	Apply(&r, docs)
+	if !reflect.DeepEqual(r.AppliedVEX, want) {
+		t.Errorf("AppliedVEX after applying in turn = %+v, want %+v", r.AppliedVEX, want)
+	}
+
 	// Applying them again removes nothing more, and keeps the record.
 	Apply(&r, docs)
 	if !reflect.DeepEqual(r.AppliedVEX, want) {
 		t.Errorf("AppliedVEX after applying again = %+v, want %+v", r.AppliedVEX, want)
+	}
+}
+
+func TestLoadContext(t *testing.T) {
+	for context, want := range map[string]bool{
+		"https://openvex.dev/ns/v0.2.0":  true,
+		"https://openvex.dev/ns/v0.20.0": false,
+		"https://openvex.dev/ns":         false,
+	} {
+		path := filepath.Join(t.TempDir(), "vex.json")
+		if err := os.WriteFile(path, fmt.Appendf(nil, `{"@context":%q}`, context), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(path); (err == nil) != want {
+			t.Errorf("Load() of %s: error = %v", context, err)
+		}
 	}
 }
 
@@ -363,5 +387,62 @@ func TestLoad(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, want %+v", got, want)
+	}
+}
+
+func TestNamesPackageQualifiers(t *testing.T) {
+	bash := models.Package{Name: "bash", Version: "5.2.37-2", Arch: "amd64", Repository: "trixie"}
+	for _, tt := range []struct {
+		purl string
+		pkg  models.Package
+		want bool
+	}{
+		{purl: "pkg:deb/debian/bash@5.2.37-2?arch=amd64&distro=13&repo=trixie", pkg: bash, want: true},
+		{purl: "pkg:deb/debian/bash@5.2.37-2", pkg: bash, want: true},
+		{purl: "pkg:deb/debian/bash@5.2.37-2?arch=arm64", pkg: bash},
+		{purl: "pkg:deb/debian/bash@5.2.37-2?arch=arm64", pkg: models.Package{Name: "bash", Version: "5.2.37-2"}, want: true},
+		{purl: "pkg:deb/debian/bash@5.2.37-2?distro=debian-13", pkg: bash},
+		{purl: "pkg:deb/debian/bash@5.2.37-2?repo=sid", pkg: bash},
+		{purl: "pkg:deb/debian/bash@5.2.37-2?repo=trixie", pkg: models.Package{Name: "bash", Version: "5.2.37-2"}},
+		{purl: "pkg:deb/debian/bash@5.2.37-2#usr/bin/bash", pkg: bash},
+		{purl: "pkg:deb/debian/bash", pkg: bash},
+		{purl: "pkg:deb/debian/bash", pkg: models.Package{Name: "bash"}},
+	} {
+		if got := namesPackage(Component{ID: tt.purl}, constant.Debian, "13", tt.pkg); got != tt.want {
+			t.Errorf("namesPackage(%s, %+v) = %v, want %v", tt.purl, tt.pkg, got, tt.want)
+		}
+	}
+	if !namesPackage(Component{ID: "pkg:deb/debian/bash", Identifiers: map[string]string{"purl": "pkg:deb/debian/bash@5.2.37-2"}}, constant.Debian, "13", bash) {
+		t.Error("the purl identifier is not read beside an @id that is a purl")
+	}
+}
+
+func TestApplyKeptOutsideOSPackages(t *testing.T) {
+	for name, set := range map[string]func(*models.VulnInfo){
+		"library":   func(v *models.VulnInfo) { v.LibraryFixedIns = models.LibraryFixedIns{{Key: "gomod"}} },
+		"CPE":       func(v *models.VulnInfo) { v.CpeURIs = []string{"cpe:/a:example:foo:1.0"} },
+		"WordPress": func(v *models.VulnInfo) { v.WpPackageFixStats = models.WpPackageFixStats{{Name: "foo"}} },
+		"GitHub":    func(v *models.VulnInfo) { v.GitHubSecurityAlerts = models.GitHubSecurityAlerts{{}} },
+		"KB":        func(v *models.VulnInfo) { v.WindowsKBFixedIns = []string{"KB1"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newResult()
+			v := r.ScannedCves["CVE-2025-0003"]
+			set(&v)
+			r.ScannedCves["CVE-2025-0003"] = v
+			removed, kept := Apply(&r, []Document{{Statements: []Statement{statement("CVE-2025-0003", StatusNotAffected, nil, "", image)}}})
+			if len(removed) != 0 || len(kept) != 1 || len(r.AppliedVEX) != 0 {
+				t.Errorf("removed = %v, kept = %v, AppliedVEX = %v", removed, kept, r.AppliedVEX)
+			}
+		})
+	}
+}
+
+func TestApplyServerPurlIdentifier(t *testing.T) {
+	r := newResult()
+	s := statement("CVE-2025-0003", StatusNotAffected, nil, "web")
+	s.Products[0].Identifiers = map[string]string{"purl": image}
+	if removed, _ := Apply(&r, []Document{{Statements: []Statement{s}}}); len(removed) != 0 {
+		t.Errorf("removed = %v by a server without subcomponents", removed)
 	}
 }

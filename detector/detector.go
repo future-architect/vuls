@@ -30,10 +30,6 @@ func Detect(rs []models.ScanResult, dir string) ([]models.ScanResult, error) {
 
 		if !reuseScannedCves(&r) {
 			r.ScannedCves = models.VulnInfos{}
-		}
-		// What trivy detected is not detected again: what vex-apply removed from
-		// it stays removed, and so does the record.
-		if r.ScannedBy != "trivy" {
 			r.AppliedVEX = nil
 		}
 
@@ -118,6 +114,10 @@ func Detect(rs []models.ScanResult, dir string) ([]models.ScanResult, error) {
 		}(); err != nil {
 			return nil, xerrors.Errorf("Failed to detect CVEs of %s. err: %w", r.FormatServerName(), err)
 		}
+
+		// Of the CVEs a scan or trivy detected, vex-apply may have removed some
+		// that are not detected again.
+		r.ForgetVEXOfScannedCves()
 
 		r.ReportedBy, _ = os.Hostname()
 		r.Lang = config.Conf.Lang

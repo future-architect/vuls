@@ -78,7 +78,7 @@ func Load(path string) (Document, error) {
 	if err := json.Unmarshal(bs, &d); err != nil {
 		return Document{}, xerrors.Errorf("Failed to decode %s: %w", path, err)
 	}
-	if !strings.HasPrefix(d.Context, "https://openvex.dev/ns/v0.2") {
+	if !strings.HasPrefix(d.Context, "https://openvex.dev/ns/v0.2.") {
 		return Document{}, xerrors.Errorf("Unexpected @context of %s. expected: https://openvex.dev/ns/v0.2.x, actual: %q", path, d.Context)
 	}
 	sum := sha256.Sum256(bs)
@@ -114,9 +114,9 @@ type Kept struct {
 // name or alias) that name the package, the latest is not_affected. A
 // statement names a package by its purl, the form vuls's SBOM gives an OS
 // package: pkg:<deb|rpm|apk>/<family>/<name>@[<epoch>:]<version>[-<release>],
-// whose distro qualifier, an arch qualifier when the package has an arch, and
-// an epoch qualifier, when given, have to match too. The purl is the @id or
-// the purl identifier of
+// whose distro, repo and epoch qualifiers, and arch qualifier when the package
+// has an arch, have to match too when given. The purl is the @id or the purl
+// identifier of
 //   - a product: the statement is then about the package on every server, or
 //   - a subcomponent of a product whose @id is ServerIDPrefix and a server:
 //     the statement is then about the package on that server only.
@@ -144,7 +144,7 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 				}
 				if len(p.Subcomponents) == 0 {
 					// It names no package. Keep it to say so in Kept.
-					comps = append(comps, p.Component)
+					comps = append(comps, Component{ID: p.ID})
 					continue
 				}
 				comps = append(comps, p.Subcomponents...)
@@ -202,14 +202,20 @@ func Apply(r *models.ScanResult, docs []Document) ([]Removed, []Kept) {
 		if len(ids) == 0 {
 			continue
 		}
+		// The document may have been applied before, beside others.
+		j := slices.IndexFunc(r.AppliedVEX, func(a models.AppliedVEX) bool { return a.SHA256 == docs[i].SHA256 })
+		if j < 0 {
+			j = len(r.AppliedVEX)
+			r.AppliedVEX = append(r.AppliedVEX, models.AppliedVEX{
+				File:      docs[i].File,
+				SHA256:    docs[i].SHA256,
+				ID:        docs[i].ID,
+				Timestamp: docs[i].Timestamp,
+			})
+		}
+		ids = append(ids, r.AppliedVEX[j].RemovedCveIDs...)
 		slices.Sort(ids)
-		r.AppliedVEX = append(r.AppliedVEX, models.AppliedVEX{
-			File:          docs[i].File,
-			SHA256:        docs[i].SHA256,
-			ID:            docs[i].ID,
-			Timestamp:     docs[i].Timestamp,
-			RemovedCveIDs: slices.Compact(ids),
-		})
+		r.AppliedVEX[j].RemovedCveIDs = slices.Compact(ids)
 	}
 	return removed, kept
 }
@@ -268,8 +274,12 @@ func latest(ss []datedStatement, match func(datedStatement) bool) (datedStatemen
 		if !match(s) {
 			continue
 		}
-		switch c := compareTime(s.ts, firstTS(best)); {
-		case len(best) == 0 || c > 0:
+		c := +1
+		if len(best) > 0 {
+			c = compareTime(s.ts, best[0].ts)
+		}
+		switch {
+		case c > 0:
 			best = append(best[:0], s)
 		case c == 0:
 			best = append(best, s)
@@ -286,13 +296,6 @@ func latest(ss []datedStatement, match func(datedStatement) bool) (datedStatemen
 	return best[0], true
 }
 
-func firstTS(ss []datedStatement) *time.Time {
-	if len(ss) == 0 {
-		return nil
-	}
-	return ss[0].ts
-}
-
 func compareTime(a, b *time.Time) int {
 	switch {
 	case a == nil && b == nil:
@@ -306,63 +309,68 @@ func compareTime(a, b *time.Time) int {
 	}
 }
 
-// namesPackage reports whether c names pkg of a host of family/release.
+// namesPackage reports whether c, by its @id or its purl identifier, names pkg
+// of a host of family/release.
 func namesPackage(c Component, family, release string, pkg models.Package) bool {
-	purl, err := packageurl.FromString(c.ID)
-	if err != nil {
-		id, ok := c.Identifiers["purl"]
-		if !ok {
+	return slices.ContainsFunc([]string{c.ID, c.Identifiers["purl"]}, func(id string) bool {
+		purl, err := packageurl.FromString(id)
+		if err != nil {
 			return false
 		}
-		if purl, err = packageurl.FromString(id); err != nil {
+		if purl.Type != purlType(family) || purl.Namespace != family {
 			return false
 		}
-	}
-	if purl.Type != purlType(family) || purl.Namespace != family {
-		return false
-	}
-	// The purl spec has deb and apk names lowercased (packageurl-go lowercases
-	// them when parsing), while kernel releases such as
-	// 6.6.87.2-microsoft-standard-WSL2 name packages in mixed case.
-	switch purl.Type {
-	case packageurl.TypeDebian, packageurl.TypeApk:
-		if !strings.EqualFold(purl.Name, pkg.Name) {
+		// The purl spec has deb and apk names lowercased (packageurl-go
+		// lowercases them when parsing), while kernel releases such as
+		// 6.6.87.2-microsoft-standard-WSL2 name packages in mixed case.
+		switch purl.Type {
+		case packageurl.TypeDebian, packageurl.TypeApk:
+			if !strings.EqualFold(purl.Name, pkg.Name) {
+				return false
+			}
+		default:
+			if purl.Name != pkg.Name {
+				return false
+			}
+		}
+		// A result may have no version for a package. A subpath names a part of
+		// the package.
+		if purl.Version == "" || purl.Subpath != "" {
 			return false
 		}
-	default:
-		if purl.Name != pkg.Name {
+		version := pkg.Version
+		if pkg.Release != "" {
+			version = fmt.Sprintf("%s-%s", pkg.Version, pkg.Release)
+		}
+		q := purl.Qualifiers.Map()
+		// vuls gives an epoch as part of the version (1:1.46.0-13.el9); the purl
+		// spec gives it as a qualifier.
+		purlVersion := purl.Version
+		if e, ok := q["epoch"]; ok {
+			if strings.Contains(purlVersion, ":") {
+				return false
+			}
+			// vuls leaves out an epoch of 0, except where the package manager
+			// gives it (0:1.2-3 on Debian).
+			if e != "0" || strings.HasPrefix(version, "0:") {
+				purlVersion = fmt.Sprintf("%s:%s", e, purlVersion)
+			}
+		}
+		if purlVersion != version {
 			return false
 		}
-	}
-	version := pkg.Version
-	if pkg.Release != "" {
-		version = fmt.Sprintf("%s-%s", pkg.Version, pkg.Release)
-	}
-	q := purl.Qualifiers.Map()
-	// vuls gives an epoch as part of the version (1:1.46.0-13.el9); the purl
-	// spec gives it as a qualifier.
-	purlVersion := purl.Version
-	if e, ok := q["epoch"]; ok {
-		if strings.Contains(purlVersion, ":") {
+		// vuls's SBOM gives no arch for a package that has none in the result.
+		if a, ok := q["arch"]; ok && pkg.Arch != "" && a != pkg.Arch {
 			return false
 		}
-		// vuls leaves out an epoch of 0, except where the package manager
-		// gives it (0:1.2-3 on Debian).
-		if e != "0" || strings.HasPrefix(version, "0:") {
-			purlVersion = fmt.Sprintf("%s:%s", e, purlVersion)
+		if d, ok := q["distro"]; ok && d != release {
+			return false
 		}
-	}
-	if purlVersion != version {
-		return false
-	}
-	// vuls's SBOM gives no arch for a package that has none in the result.
-	if a, ok := q["arch"]; ok && pkg.Arch != "" && a != pkg.Arch {
-		return false
-	}
-	if d, ok := q["distro"]; ok && d != release {
-		return false
-	}
-	return true
+		if repo, ok := q["repo"]; ok && repo != pkg.Repository {
+			return false
+		}
+		return true
+	})
 }
 
 // purlType is the purl type of the OS packages of family, as vuls's SBOM

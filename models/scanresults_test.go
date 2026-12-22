@@ -717,3 +717,18 @@ func TestCWEDict_Get(t *testing.T) {
 		})
 	}
 }
+
+func TestScanResult_ForgetVEXOfScannedCves(t *testing.T) {
+	r := ScanResult{
+		ScannedCves: VulnInfos{"CVE-2025-0001": {CveID: "CVE-2025-0001"}, "CVE-2025-0003": {CveID: "CVE-2025-0003"}},
+		AppliedVEX: []AppliedVEX{
+			{File: "a.json", RemovedCveIDs: []string{"CVE-2025-0001", "CVE-2025-0002"}},
+			{File: "b.json", RemovedCveIDs: []string{"CVE-2025-0001"}},
+		},
+	}
+	r.ForgetVEXOfScannedCves()
+	want := []AppliedVEX{{File: "a.json", RemovedCveIDs: []string{"CVE-2025-0002"}}}
+	if !reflect.DeepEqual(r.AppliedVEX, want) {
+		t.Errorf("AppliedVEX = %+v, want %+v", r.AppliedVEX, want)
+	}
+}
