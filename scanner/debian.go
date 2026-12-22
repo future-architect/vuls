@@ -221,7 +221,7 @@ func (o *debian) checkDeps() error {
 			continue
 		}
 
-		_, status, _, _, _, _ := o.parseScannedPackagesLine(r.Stdout)
+		_, status, _, _, _, _, _ := o.parseScannedPackagesLine(r.Stdout)
 		if status != "ii" {
 			if dep.additionalMsg != "" {
 				msg += dep.additionalMsg
@@ -339,7 +339,7 @@ func (o *debian) rebootRequired() (bool, error) {
 	}
 }
 
-const dpkgQuery = `dpkg-query -W -f="\${binary:Package},\${db:Status-Abbrev},\${Version},\${source:Package},\${source:Version}\n"`
+const dpkgQuery = `dpkg-query -W -f="\${binary:Package},\${db:Status-Abbrev},\${Version},\${source:Package},\${source:Version},\${Architecture}\n"`
 
 func (o *debian) scanInstalledPackages() (models.Packages, models.Packages, models.SrcPackages, error) {
 	updatable := models.Packages{}
@@ -387,14 +387,26 @@ func (o *debian) parseInstalledPackages(stdout string) (models.Packages, models.
 	installed, srcPacks := models.Packages{}, []models.SrcPackage{}
 	runningKernelSrcPacks := []models.SrcPackage{}
 
+	// Libraries of several architectures can be installed side by side under one
+	// name (Multi-Arch: same), always in the same version. models.Packages holds
+	// one package to a name: the native one, which has the architecture of dpkg
+	// itself.
+	nativeArch := ""
+	for line := range strings.SplitSeq(stdout, "\n") {
+		if name, _, _, _, _, arch, err := o.parseScannedPackagesLine(strings.TrimSpace(line)); err == nil && name == "dpkg" {
+			nativeArch = arch
+			break
+		}
+	}
+
 	// e.g.
-	// curl,ii ,7.38.0-4+deb8u2,,7.38.0-4+deb8u2
-	// openssh-server,ii ,1:6.7p1-5+deb8u3,openssh,1:6.7p1-5+deb8u3
-	// tar,ii ,1.27.1-2+b1,tar (1.27.1-2),1.27.1-2
+	// curl,ii ,7.38.0-4+deb8u2,,7.38.0-4+deb8u2,amd64
+	// openssh-server,ii ,1:6.7p1-5+deb8u3,openssh,1:6.7p1-5+deb8u3,amd64
+	// tar,ii ,1.27.1-2+b1,tar (1.27.1-2),1.27.1-2,amd64
 	lines := strings.SplitSeq(stdout, "\n")
 	for line := range lines {
 		if trimmed := strings.TrimSpace(line); len(trimmed) != 0 {
-			name, status, version, srcName, srcVersion, err := o.parseScannedPackagesLine(trimmed)
+			name, status, version, srcName, srcVersion, arch, err := o.parseScannedPackagesLine(trimmed)
 			if err != nil || len(status) < 2 {
 				return nil, nil, xerrors.Errorf(
 					"Debian: Failed to parse package line: %s", line)
@@ -415,9 +427,12 @@ func (o *debian) parseInstalledPackages(stdout string) (models.Packages, models.
 				continue
 			}
 
-			installed[name] = models.Package{
-				Name:    name,
-				Version: version,
+			if p, ok := installed[name]; !ok || nativeArch == "" || p.Arch != nativeArch {
+				installed[name] = models.Package{
+					Name:    name,
+					Version: version,
+					Arch:    arch,
+				}
 			}
 
 			srcPacks = append(srcPacks, models.SrcPackage{
@@ -486,9 +501,12 @@ func (o *debian) parseInstalledPackages(stdout string) (models.Packages, models.
 	return bins, srcs, nil
 }
 
-func (o *debian) parseScannedPackagesLine(line string) (name, status, version, srcName, srcVersion string, err error) {
+// parseScannedPackagesLine parses a line dpkgQuery prints. The lists given to
+// ParseInstalledPkgs may come from the query of before it had the architecture,
+// so a line without one is accepted too, with an empty arch.
+func (o *debian) parseScannedPackagesLine(line string) (name, status, version, srcName, srcVersion, arch string, err error) {
 	ss := strings.Split(line, ",")
-	if len(ss) == 5 {
+	if len(ss) == 5 || len(ss) == 6 {
 		// remove :amd64, i386...
 		name = ss[0]
 		if i := strings.IndexRune(name, ':'); i >= 0 {
@@ -511,10 +529,13 @@ func (o *debian) parseScannedPackagesLine(line string) (name, status, version, s
 		if srcVersion == "" {
 			srcVersion = version
 		}
+		if len(ss) == 6 {
+			arch = ss[5]
+		}
 		return
 	}
 
-	return "", "", "", "", "", xerrors.Errorf("Unknown format: %s", line)
+	return "", "", "", "", "", "", xerrors.Errorf("Unknown format: %s", line)
 }
 
 func (o *debian) aptGetUpdate() error {
