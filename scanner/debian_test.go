@@ -1098,6 +1098,50 @@ linux-virtual,ii ,5.15.0.69.67,linux-meta,5.15.0.69.67
 				},
 			},
 		},
+		{
+			name: "with architectures",
+			fields: &debian{
+				base: base{
+					Distro: config.Distro{Family: constant.Debian},
+				},
+			},
+			args: `adduser,ii ,3.152,,3.152,all
+dpkg,ii ,1.22.21,,1.22.21,amd64
+libc6:amd64,ii ,2.41-12,glibc,2.41-12,amd64
+libc6:i386,ii ,2.41-12,glibc,2.41-12,i386
+wine32:i386,ii ,10.0~repack-6,wine,10.0~repack-6,i386`,
+			wantBin: models.Packages{
+				"adduser": {Name: "adduser", Version: "3.152", Arch: "all"},
+				"dpkg":    {Name: "dpkg", Version: "1.22.21", Arch: "amd64"},
+				"libc6":   {Name: "libc6", Version: "2.41-12", Arch: "amd64"},
+				"wine32":  {Name: "wine32", Version: "10.0~repack-6", Arch: "i386"},
+			},
+			wantSrc: models.SrcPackages{
+				"adduser": {Name: "adduser", Version: "3.152", BinaryNames: []string{"adduser"}},
+				"dpkg":    {Name: "dpkg", Version: "1.22.21", BinaryNames: []string{"dpkg"}},
+				"glibc":   {Name: "glibc", Version: "2.41-12", BinaryNames: []string{"libc6"}},
+				"wine":    {Name: "wine", Version: "10.0~repack-6", BinaryNames: []string{"wine32"}},
+			},
+		},
+		{
+			name: "native architecture listed after another",
+			fields: &debian{
+				base: base{
+					Distro: config.Distro{Family: constant.Debian},
+				},
+			},
+			args: `dpkg,ii ,1.22.21,,1.22.21,i386
+libc6:amd64,ii ,2.41-12,glibc,2.41-12,amd64
+libc6:i386,ii ,2.41-12,glibc,2.41-12,i386`,
+			wantBin: models.Packages{
+				"dpkg":  {Name: "dpkg", Version: "1.22.21", Arch: "i386"},
+				"libc6": {Name: "libc6", Version: "2.41-12", Arch: "i386"},
+			},
+			wantSrc: models.SrcPackages{
+				"dpkg":  {Name: "dpkg", Version: "1.22.21", BinaryNames: []string{"dpkg"}},
+				"glibc": {Name: "glibc", Version: "2.41-12", BinaryNames: []string{"libc6"}},
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
