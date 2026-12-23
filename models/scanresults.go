@@ -43,6 +43,7 @@ type ScanResult struct {
 	ReportedVersion  string            `json:"reportedVersion"`
 	ReportedRevision string            `json:"reportedRevision"`
 	ReportedBy       string            `json:"reportedBy"`
+	AppliedVEX       []AppliedVEX      `json:"appliedVEX,omitempty"`
 	Errors           []string          `json:"errors"`
 	Warnings         []string          `json:"warnings"`
 
@@ -63,6 +64,31 @@ type ScanResult struct {
 		Scan   config.Config `json:"scan"`
 		Report config.Config `json:"report"`
 	} `json:"config"`
+}
+
+// AppliedVEX is an OpenVEX document "vuls vex-apply" took CVEs out of
+// ScannedCves by.
+type AppliedVEX struct {
+	File      string     `json:"file"`
+	SHA256    string     `json:"sha256"`
+	ID        string     `json:"id"`
+	Timestamp *time.Time `json:"timestamp,omitempty"`
+	// RemovedCveIDs are the CVEs a statement of the document ruled out for a
+	// package. One detected in several packages may take several documents, and
+	// is then under each of them.
+	RemovedCveIDs []string `json:"removedCveIDs"`
+}
+
+// ForgetVEXOfScannedCves takes the CVEs that are in ScannedCves out of
+// AppliedVEX: they were removed, and then detected again.
+func (r *ScanResult) ForgetVEXOfScannedCves() {
+	for i := range r.AppliedVEX {
+		r.AppliedVEX[i].RemovedCveIDs = slices.DeleteFunc(r.AppliedVEX[i].RemovedCveIDs, func(id string) bool {
+			_, ok := r.ScannedCves[id]
+			return ok
+		})
+	}
+	r.AppliedVEX = slices.DeleteFunc(r.AppliedVEX, func(a AppliedVEX) bool { return len(a.RemovedCveIDs) == 0 })
 }
 
 // Container has Container information

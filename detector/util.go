@@ -29,6 +29,11 @@ func reuseScannedCves(r *models.ScanResult) bool {
 }
 
 func needToRefreshCve(r models.ScanResult) bool {
+	// vex-apply may leave no CVE with contents. ReportedAt tells it was run
+	// after detection: a scan alone gives CVEs too, those in changelogs.
+	if len(r.AppliedVEX) > 0 && !r.ReportedAt.IsZero() {
+		return false
+	}
 	for _, cve := range r.ScannedCves {
 		if 0 < len(cve.CveContents) {
 			return false

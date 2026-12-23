@@ -57,8 +57,32 @@ func LoadScanResults(jsonDir string) (results models.ScanResults, err error) {
 
 		var r *models.ScanResult
 		path := filepath.Join(jsonDir, f.Name())
+
+		// "vuls report" writes the SBOMs beside the results, as
+		// <server>_cyclonedx.json and <server>_spdx.json. A server may be named
+		// web_spdx too, so the name only says which files to look into.
+		if strings.HasSuffix(f.Name(), "_cyclonedx.json") || strings.HasSuffix(f.Name(), "_spdx.json") {
+			other, err := isSBOMOrVEX(path)
+			if err != nil {
+				return nil, err
+			}
+			if other {
+				continue
+			}
+		}
 		if r, err = loadOneServerScanResult(path); err != nil {
 			return nil, err
+		}
+		// An OpenVEX document for vex-apply may be kept beside the results, under
+		// any name. It reads as a result with nothing in it.
+		if r.ServerName == "" {
+			other, err := isSBOMOrVEX(path)
+			if err != nil {
+				return nil, err
+			}
+			if other {
+				continue
+			}
 		}
 		results = append(results, *r)
 	}
@@ -66,6 +90,24 @@ func LoadScanResults(jsonDir string) (results models.ScanResults, err error) {
 		return nil, xerrors.Errorf("There is no json file under %s", jsonDir)
 	}
 	return
+}
+
+// isSBOMOrVEX reports whether the JSON file at path is a CycloneDX, SPDX or
+// OpenVEX document rather than a scan result.
+func isSBOMOrVEX(path string) (bool, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, xerrors.Errorf("Failed to read %s: %w", path, err)
+	}
+	var doc struct {
+		BOMFormat   string `json:"bomFormat"`
+		SPDXVersion string `json:"spdxVersion"`
+		Context     string `json:"@context"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return false, xerrors.Errorf("Failed to parse %s: %w", path, err)
+	}
+	return doc.BOMFormat == "CycloneDX" || doc.SPDXVersion != "" || strings.HasPrefix(doc.Context, "https://openvex.dev/ns"), nil
 }
 
 // loadOneServerScanResult read JSON data of one server

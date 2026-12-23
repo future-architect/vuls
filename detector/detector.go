@@ -30,6 +30,7 @@ func Detect(rs []models.ScanResult, dir string) ([]models.ScanResult, error) {
 
 		if !reuseScannedCves(&r) {
 			r.ScannedCves = models.VulnInfos{}
+			r.AppliedVEX = nil
 		}
 
 		if err := DetectLibsCves(&r, config.Conf.TrivyOpts, config.Conf.LogOpts, config.Conf.NoProgress); err != nil {
@@ -113,6 +114,10 @@ func Detect(rs []models.ScanResult, dir string) ([]models.ScanResult, error) {
 		}(); err != nil {
 			return nil, xerrors.Errorf("Failed to detect CVEs of %s. err: %w", r.FormatServerName(), err)
 		}
+
+		// Of the CVEs a scan or trivy detected, vex-apply may have removed some
+		// that are not detected again.
+		r.ForgetVEXOfScannedCves()
 
 		r.ReportedBy, _ = os.Hostname()
 		r.Lang = config.Conf.Lang
