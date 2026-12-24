@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"golang.org/x/xerrors"
@@ -50,6 +51,11 @@ func isRunningKernel(pack models.Package, family, release string, kernel models.
 		}()
 		if !isKernel {
 			return false, false
+		}
+
+		// uname -r does not include the epoch, e.g. kernel-1:6.1.186-228.374.amzn2023.x86_64 of Amazon Linux 2023 runs as 6.1.186-228.374.amzn2023.x86_64.
+		if _, version, ok := strings.Cut(pack.Version, ":"); ok {
+			pack.Version = version
 		}
 
 		switch family {

@@ -704,6 +704,42 @@ func Test_isRunningKernel(t *testing.T) {
 			wantIsKernel: true,
 			wantRunning:  true,
 		},
+		{
+			name: "Amazon 2023 kernel with epoch and running",
+			args: args{
+				pack: models.Package{
+					Name:    "kernel",
+					Version: "1:6.1.186",
+					Release: "228.374.amzn2023",
+					Arch:    "x86_64",
+				},
+				family:  constant.Amazon,
+				release: "2023.12.20260914",
+				kernel: models.Kernel{
+					Release: "6.1.186-228.374.amzn2023.x86_64",
+				},
+			},
+			wantIsKernel: true,
+			wantRunning:  true,
+		},
+		{
+			name: "Amazon 2023 kernel with epoch but not running",
+			args: args{
+				pack: models.Package{
+					Name:    "kernel",
+					Version: "1:6.1.182",
+					Release: "227.379.amzn2023",
+					Arch:    "x86_64",
+				},
+				family:  constant.Amazon,
+				release: "2023.12.20260914",
+				kernel: models.Kernel{
+					Release: "6.1.186-228.374.amzn2023.x86_64",
+				},
+			},
+			wantIsKernel: true,
+			wantRunning:  false,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
