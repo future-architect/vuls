@@ -452,6 +452,55 @@ java-1.8.0-amazon-corretto 1 1.8.0_432.b06 1.amzn2 x86_64 java-1.8.0-amazon-corr
 			},
 		},
 		{
+			name: "amazon 2023, kernel with epoch",
+			fields: fields{base: base{
+				Distro:     config.Distro{Family: constant.Amazon, Release: "2023.12.20260914"},
+				osPackages: osPackages{Kernel: models.Kernel{Release: "6.1.186-228.374.amzn2023.x86_64"}},
+				log:        logging.NewIODiscardLogger(),
+			}},
+			args: args{
+				stdout: `kernel 1 6.1.186 228.374.amzn2023 x86_64 kernel-6.1.186-228.374.amzn2023.src.rpm (none)
+kernel-modules-extra 1 6.1.186 228.374.amzn2023 x86_64 kernel-6.1.186-228.374.amzn2023.src.rpm (none)
+kernel-modules-extra-common 1 6.1.186 228.374.amzn2023 x86_64 kernel-6.1.186-228.374.amzn2023.src.rpm (none)
+kernel-tools 1 6.1.186 228.374.amzn2023 x86_64 kernel-6.1.186-228.374.amzn2023.src.rpm (none)
+kernel 1 6.1.182 227.379.amzn2023 x86_64 kernel-6.1.182-227.379.amzn2023.src.rpm (none)`,
+			},
+			wantbps: models.Packages{
+				"kernel": models.Package{
+					Name:    "kernel",
+					Version: "1:6.1.186",
+					Release: "228.374.amzn2023",
+					Arch:    "x86_64",
+				},
+				"kernel-modules-extra": models.Package{
+					Name:    "kernel-modules-extra",
+					Version: "1:6.1.186",
+					Release: "228.374.amzn2023",
+					Arch:    "x86_64",
+				},
+				"kernel-modules-extra-common": models.Package{
+					Name:    "kernel-modules-extra-common",
+					Version: "1:6.1.186",
+					Release: "228.374.amzn2023",
+					Arch:    "x86_64",
+				},
+				"kernel-tools": models.Package{
+					Name:    "kernel-tools",
+					Version: "1:6.1.186",
+					Release: "228.374.amzn2023",
+					Arch:    "x86_64",
+				},
+			},
+			wantsps: models.SrcPackages{
+				"kernel": models.SrcPackage{
+					Name:        "kernel",
+					Version:     "1:6.1.186-228.374.amzn2023",
+					Arch:        "src",
+					BinaryNames: []string{"kernel-tools", "kernel-modules-extra-common", "kernel-modules-extra", "kernel"},
+				},
+			},
+		},
+		{
 			name: "opensuse.leap 16.0, kernel-default-base",
 			fields: fields{base: base{
 				Distro:     config.Distro{Family: constant.OpenSUSELeap, Release: "16.0"},
