@@ -111,6 +111,21 @@ type Kernel struct {
 	Release        string `json:"release"`
 	Version        string `json:"version"`
 	RebootRequired bool   `json:"rebootRequired"`
+
+	// The fields below tell what the running kernel is built of. One that is
+	// absent was not collected or could not be read, so nothing follows from
+	// its absence: no module loaded is an empty array.
+
+	// Arch is the machine hardware name (uname -m).
+	Arch string `json:"arch,omitempty"`
+	// Modules are the names of the loaded kernel modules (/proc/modules).
+	Modules []string `json:"modules,omitzero"`
+	// BuiltinModules are the entries of /lib/modules/<release>/modules.builtin,
+	// such as kernel/fs/ext4/ext4.ko: the modules built into the kernel.
+	BuiltinModules []string `json:"builtinModules,omitzero"`
+	// Config is the configuration the kernel was built with: CONFIG_FOO -> "y",
+	// "m" or its value, and "n" for "# CONFIG_FOO is not set".
+	Config map[string]string `json:"config,omitzero"`
 }
 
 // WindowsKB has applied and unapplied KBs
