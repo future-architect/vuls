@@ -182,21 +182,20 @@ func (o *bsd) scanUnsecurePackages() (models.VulnInfos, error) {
 	packAdtRslt := []pkgAuditResult{}
 	blocks := o.splitIntoBlocks(r.Stdout)
 	for _, b := range blocks {
-		name, cveIDs, vulnID := o.parseBlock(b)
-		if name == "" || len(cveIDs) == 0 {
+		name, vulns := o.parseBlock(b)
+		if name == "" || len(vulns) == 0 {
 			continue
 		}
 		pack, found := o.Packages[name]
 		if !found {
 			return nil, xerrors.Errorf("Vulnerable package: %s is not found", name)
 		}
-		packAdtRslt = append(packAdtRslt, pkgAuditResult{
-			pack: pack,
-			vulnIDCveIDs: vulnIDCveIDs{
-				vulnID: vulnID,
-				cveIDs: cveIDs,
-			},
-		})
+		for _, v := range vulns {
+			packAdtRslt = append(packAdtRslt, pkgAuditResult{
+				pack:         pack,
+				vulnIDCveIDs: v,
+			})
+		}
 	}
 
 	// { CVE ID: []pkgAuditResult }
@@ -327,7 +326,11 @@ func (o *bsd) splitIntoBlocks(stdout string) (blocks []string) {
 	return
 }
 
-func (o *bsd) parseBlock(block string) (packName string, cveIDs []string, vulnID string) {
+// parseBlock parses the `pkg audit` output of one package. A package can have
+// several advisories, each listing its CVE-IDs before its own WWW line.
+// Advisories without CVE-IDs are omitted.
+func (o *bsd) parseBlock(block string) (packName string, vulns []vulnIDCveIDs) {
+	var cveIDs []string
 	lines := strings.SplitSeq(block, "\n")
 	for l := range lines {
 		if strings.HasSuffix(l, " is vulnerable:") {
@@ -337,9 +340,20 @@ func (o *bsd) parseBlock(block string) (packName string, cveIDs []string, vulnID
 		} else if strings.HasPrefix(l, "CVE:") {
 			cveIDs = append(cveIDs, strings.Fields(l)[1])
 		} else if strings.HasPrefix(l, "WWW:") {
+			if len(cveIDs) == 0 {
+				continue
+			}
 			splitted := strings.Split(l, "/")
-			vulnID = strings.TrimSuffix(splitted[len(splitted)-1], ".html")
+			vulns = append(vulns, vulnIDCveIDs{
+				vulnID: strings.TrimSuffix(splitted[len(splitted)-1], ".html"),
+				cveIDs: cveIDs,
+			})
+			cveIDs = nil
 		}
+	}
+	// Keep CVE-IDs that are not followed by a WWW line.
+	if len(cveIDs) > 0 {
+		vulns = append(vulns, vulnIDCveIDs{cveIDs: cveIDs})
 	}
 	return
 }
