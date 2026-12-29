@@ -126,10 +126,9 @@ Packages that depend on go:
 
 func TestParseBlock(t *testing.T) {
 	var tests = []struct {
-		in     string
-		name   string
-		cveIDs []string
-		vulnID string
+		in    string
+		name  string
+		vulns []vulnIDCveIDs
 	}{
 		{
 
@@ -138,9 +137,10 @@ bind96-9.6.3.2.ESV.R10_2 is vulnerable:
 bind -- denial of service vulnerability
 CVE: CVE-2014-0591
 WWW: https://vuxml.FreeBSD.org/freebsd/cb252f01-7c43-11e3-b0a6-005056a37f68.html`,
-			name:   "bind96",
-			cveIDs: []string{"CVE-2014-0591"},
-			vulnID: "cb252f01-7c43-11e3-b0a6-005056a37f68",
+			name: "bind96",
+			vulns: []vulnIDCveIDs{
+				{vulnID: "cb252f01-7c43-11e3-b0a6-005056a37f68", cveIDs: []string{"CVE-2014-0591"}},
+			},
 		},
 		{
 			in: `bind96-9.6.3.2.ESV.R10_2 is vulnerable:
@@ -148,9 +148,10 @@ bind -- denial of service vulnerability
 CVE: CVE-2014-8680
 CVE: CVE-2014-8500
 WWW: https://vuxml.FreeBSD.org/freebsd/ab3e98d9-8175-11e4-907d-d050992ecde8.html`,
-			name:   "bind96",
-			cveIDs: []string{"CVE-2014-8680", "CVE-2014-8500"},
-			vulnID: "ab3e98d9-8175-11e4-907d-d050992ecde8",
+			name: "bind96",
+			vulns: []vulnIDCveIDs{
+				{vulnID: "ab3e98d9-8175-11e4-907d-d050992ecde8", cveIDs: []string{"CVE-2014-8680", "CVE-2014-8500"}},
+			},
 		},
 		{
 			in: `hoge-hoge-9.6.3.2.ESV.R10_2 is vulnerable:
@@ -158,23 +159,20 @@ bind -- denial of service vulnerability
 CVE: CVE-2014-8680
 CVE: CVE-2014-8500
 WWW: https://vuxml.FreeBSD.org/freebsd/ab3e98d9-8175-11e4-907d-d050992ecde8.html`,
-			name:   "hoge-hoge",
-			cveIDs: []string{"CVE-2014-8680", "CVE-2014-8500"},
-			vulnID: "ab3e98d9-8175-11e4-907d-d050992ecde8",
+			name: "hoge-hoge",
+			vulns: []vulnIDCveIDs{
+				{vulnID: "ab3e98d9-8175-11e4-907d-d050992ecde8", cveIDs: []string{"CVE-2014-8680", "CVE-2014-8500"}},
+			},
 		},
 		{
-			in:     `1 problem(s) in the installed packages found.`,
-			cveIDs: []string{},
-			vulnID: "",
+			in: `1 problem(s) in the installed packages found.`,
 		},
 		{
 			in: `vulnxml file up-to-date
 libxml2-2.9.10 is vulnerable:
 libxml -- multiple vulnerabilities
 WWW: https://vuxml.FreeBSD.org/freebsd/f5abafc0-fcf6-11ea-8758-e0d55e2a8bf9.html`,
-			name:   "libxml2",
-			cveIDs: []string{},
-			vulnID: "f5abafc0-fcf6-11ea-8758-e0d55e2a8bf9",
+			name: "libxml2",
 		},
 		{
 			in: `go-1.17.1,1 is vulnerable:
@@ -182,9 +180,10 @@ go -- multiple vulnerabilities
 CVE: CVE-2021-41772
 CVE: CVE-2021-41771
 WWW: https://vuxml.FreeBSD.org/freebsd/930def19-3e05-11ec-9ba8-002324b2fba8.html`,
-			name:   "go",
-			cveIDs: []string{"CVE-2021-41772", "CVE-2021-41771"},
-			vulnID: "930def19-3e05-11ec-9ba8-002324b2fba8",
+			name: "go",
+			vulns: []vulnIDCveIDs{
+				{vulnID: "930def19-3e05-11ec-9ba8-002324b2fba8", cveIDs: []string{"CVE-2021-41772", "CVE-2021-41771"}},
+			},
 		},
 		{
 			in: `go-1.17.1,1 is vulnerable:
@@ -196,25 +195,35 @@ WWW: https://vuxml.FreeBSD.org/freebsd/930def19-3e05-11ec-9ba8-002324b2fba8.html
 go -- misc/wasm, cmd/link: do not let command line arguments overwrite global data
 CVE: CVE-2021-38297
 WWW: https://vuxml.FreeBSD.org/freebsd/4fce9635-28c0-11ec-9ba8-002324b2fba8.html`,
-			name:   "go",
-			cveIDs: []string{"CVE-2021-41772", "CVE-2021-41771", "CVE-2021-38297"},
-			vulnID: "4fce9635-28c0-11ec-9ba8-002324b2fba8",
+			name: "go",
+			vulns: []vulnIDCveIDs{
+				{vulnID: "930def19-3e05-11ec-9ba8-002324b2fba8", cveIDs: []string{"CVE-2021-41772", "CVE-2021-41771"}},
+				{vulnID: "4fce9635-28c0-11ec-9ba8-002324b2fba8", cveIDs: []string{"CVE-2021-38297"}},
+			},
+		},
+		{
+			in: `libxml2-2.9.10 is vulnerable:
+libxml2 -- Possible denial of service
+CVE: CVE-2021-3541
+WWW: https://vuxml.FreeBSD.org/freebsd/524bd03a-bb75-11eb-bf35-080027f515ea.html
+
+libxml -- multiple vulnerabilities
+WWW: https://vuxml.FreeBSD.org/freebsd/f5abafc0-fcf6-11ea-8758-e0d55e2a8bf9.html`,
+			name: "libxml2",
+			vulns: []vulnIDCveIDs{
+				{vulnID: "524bd03a-bb75-11eb-bf35-080027f515ea", cveIDs: []string{"CVE-2021-3541"}},
+			},
 		},
 	}
 
 	d := newBsd(config.ServerInfo{})
 	for _, tt := range tests {
-		aName, aCveIDs, aVulnID := d.parseBlock(tt.in)
+		aName, aVulns := d.parseBlock(tt.in)
 		if tt.name != aName {
-			t.Errorf("expected vulnID: %s, actual %s", tt.vulnID, aVulnID)
+			t.Errorf("expected name: %s, actual %s", tt.name, aName)
 		}
-		for i := range tt.cveIDs {
-			if tt.cveIDs[i] != aCveIDs[i] {
-				t.Errorf("expected cveID: %s, actual %s", tt.cveIDs[i], aCveIDs[i])
-			}
-		}
-		if tt.vulnID != aVulnID {
-			t.Errorf("expected vulnID: %s, actual %s", tt.vulnID, aVulnID)
+		if !reflect.DeepEqual(tt.vulns, aVulns) {
+			t.Errorf("expected vulns: %+v, actual %+v", tt.vulns, aVulns)
 		}
 	}
 }
