@@ -1,6 +1,7 @@
 package scanner
 
 import (
+	"net"
 	"reflect"
 	"testing"
 
@@ -22,6 +23,7 @@ import (
 	_ "github.com/future-architect/vuls/scanner/trivy/jar"
 
 	"github.com/future-architect/vuls/config"
+	"github.com/future-architect/vuls/logging"
 	"github.com/future-architect/vuls/models"
 )
 
@@ -541,5 +543,39 @@ func Test_findPortScanSuccessOn(t *testing.T) {
 				t.Errorf("findPortTestSuccessOn() = %v, want %v", match, tt.expect)
 			}
 		})
+	}
+}
+
+func Test_execPortsScan_remoteLoopback(t *testing.T) {
+	for _, ip := range []string{"127.0.0.1", "[::1]"} {
+		listener, err := net.Listen("tcp", ip+":0")
+		if err != nil {
+			t.Skipf("no loopback address %s: %s", ip, err)
+		}
+		defer listener.Close()
+		_, port, err := net.SplitHostPort(listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for name, portScan := range map[string]config.PortScanConf{
+			"native": {},
+			// the scanner does not exist, so running it is an error
+			"external": {IsUseExternalScanner: true, ScannerBinPath: "/nonexistent/nmap"},
+		} {
+			t.Run(name+"_"+ip, func(t *testing.T) {
+				l := base{
+					ServerInfo: config.ServerInfo{Host: "192.0.2.1", Port: "22", PortScan: &portScan},
+					log:        logging.NewIODiscardLogger(),
+				}
+				got, err := l.execPortsScan(map[string][]string{ip: {port}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(got) != 0 {
+					t.Errorf("the loopback address of a remote host was scanned from here: %v", got)
+				}
+			})
+		}
 	}
 }

@@ -1218,7 +1218,7 @@ func (l *base) execNativePortScan(scanDestIPPorts map[string][]string) ([]string
 	listenIPPorts := []string{}
 
 	for ip, ports := range scanDestIPPorts {
-		if !isLocalExec(l.ServerInfo.Port, l.ServerInfo.Host) && net.ParseIP(ip).IsLoopback() {
+		if !isLocalExec(l.ServerInfo.Port, l.ServerInfo.Host) && net.ParseIP(strings.Trim(ip, "[]")).IsLoopback() {
 			continue
 		}
 
@@ -1267,7 +1267,7 @@ func (l *base) execExternalPortScan(scanDestIPPorts map[string][]string) ([]stri
 	listenIPPorts := []string{}
 
 	for ip, ports := range scanDestIPPorts {
-		if !isLocalExec(l.ServerInfo.Port, l.ServerInfo.Host) && net.ParseIP(ip).IsLoopback() {
+		if !isLocalExec(l.ServerInfo.Port, l.ServerInfo.Host) && net.ParseIP(strings.Trim(ip, "[]")).IsLoopback() {
 			continue
 		}
 
